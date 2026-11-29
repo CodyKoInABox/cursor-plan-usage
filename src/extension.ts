@@ -47,6 +47,10 @@ import {
   showDebugChannel,
 } from './log';
 import { MIN_REFRESH_GAP_MS, pollDelayMs } from './poll';
+import {
+  configurationNeedsAlertRecheck,
+  configurationNeedsUsageRefresh,
+} from './settings';
 import { probeDays, summarizeAggregation } from './usageProbe';
 import { buildDiagnostics } from './diagnostics';
 import { toUsageCsv } from './exportCsv';
@@ -667,11 +671,18 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('cursorPlanUsage')) {
-        armPoll();
-        if (lastSnapshot) {
-          updateStatusBar(statusBar, lastSnapshot);
+      if (!e.affectsConfiguration('cursorPlanUsage')) {
+        return;
+      }
+      const affects = (section: string) => e.affectsConfiguration(section);
+      armPoll();
+      if (lastSnapshot) {
+        updateStatusBar(statusBar, lastSnapshot);
+        if (configurationNeedsAlertRecheck(affects)) {
+          void checkAlerts(lastSnapshot);
         }
+      }
+      if (configurationNeedsUsageRefresh(affects)) {
         requestRefresh('config', { force: true });
       }
     }),

@@ -334,22 +334,24 @@ export function settingOverrideMessage(inspected: {
   return undefined;
 }
 
-const EVERY_PLAN_USAGE_SECTION = [
-  'cursorPlanUsage',
-  ...SETTINGS_KEYS.map((key) => `cursorPlanUsage.${key}`),
-  'cursorPlanUsage.apiBaseUrl',
-];
+/** Only the API base URL changes the dashboard request. Other keys are local. */
+const USAGE_REFRESH_SECTIONS = ['cursorPlanUsage.apiBaseUrl'] as const;
 
-/** Temporary stand-in: every cursorPlanUsage change still counts as a usage refresh. */
+const ALERT_RECHECK_SECTIONS = [
+  'cursorPlanUsage.alerts',
+  'cursorPlanUsage.alertThresholds',
+  'cursorPlanUsage.monthlyBudgetPercent',
+] as const;
+
 export function configurationNeedsUsageRefresh(
   affects: (section: string) => boolean
 ): boolean {
-  return EVERY_PLAN_USAGE_SECTION.some((section) => affects(section));
+  return USAGE_REFRESH_SECTIONS.some((section) => affects(section));
 }
 
-/** Temporary stand-in: alert edits do not yet recheck the stored snapshot. */
+/** Alert and budget edits can be re-evaluated from the snapshot already in memory. */
 export function configurationNeedsAlertRecheck(
   affects: (section: string) => boolean
 ): boolean {
-  return affects('cursorPlanUsage.__unimplemented__');
+  return ALERT_RECHECK_SECTIONS.some((section) => affects(section));
 }
