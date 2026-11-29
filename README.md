@@ -24,6 +24,7 @@
 - **Smart refresh** — updates on focus and AI activity; pauses when Cursor is unfocused
 - **On-demand meter** — spend beyond your plan against the per-user cap you set in Cursor (`$3.40 / $20.00`), with what is left. Shows `Off` when on-demand is disabled
 - **Alerts** — warns at 80% and 95% by default (Cursor Models, Other Models, and the on-demand cap), optional monthly budget projection, and a warning 24h before the session token expires
+- **Settings page** — gear in the sidebar (and on the view title) for poll interval, alerts, the status bar, and debug
 - **Usage history** — 14-day CM / OM chart, collapsed under the meters so the top of the panel stays clean
 
 
@@ -60,6 +61,7 @@ After install, open the **Plan Usage** icon in the activity bar, or run **Plan U
 | --- | --- |
 | **Plan Usage: Focus** | Open the Plan Usage sidebar |
 | **Plan Usage: Refresh** | Force-refresh usage from the API |
+| **Plan Usage: Open Settings** | Open the Settings page in the sidebar |
 | **Plan Usage: Set Session Token** | Store an optional session token in SecretStorage (overrides the local DB while set) |
 | **Plan Usage: Clear Session Token** | Remove the override and fall back to Cursor’s local DB |
 | **Plan Usage: Export Usage (CSV)** | Save the daily history (up to 35 days) as CSV: date, cycle, CM peak %, OM peak %. No token or account data |
@@ -69,6 +71,8 @@ After install, open the **Plan Usage** icon in the activity bar, or run **Plan U
 
 ## Settings
 
+Open Settings with the gear at the top of the sidebar, **Plan Usage: Open Settings**, or the gear on the view title. The page reads your values when it opens and saves each change to user settings. **Set token** and **Clear token** run the session token commands. `apiBaseUrl` stays in the Cursor Settings editor.
+
 | Setting | Default | Description |
 | --- | --- | --- |
 | `cursorPlanUsage.pollIntervalSeconds` | `0` | Idle poll interval (seconds) while focused. `0` = adaptive (30s burst for 2 min after AI activity, then 3 min). Polling pauses while unfocused. |
@@ -77,7 +81,8 @@ After install, open the **Plan Usage** icon in the activity bar, or run **Plan U
 | `cursorPlanUsage.alerts` | `true` | Warn when Cursor Models or Other Models usage crosses a threshold, and 24h before the session token expires |
 | `cursorPlanUsage.alertThresholds` | `[80, 95]` | Percentages that trigger a warning. Each one fires once per meter (including the on-demand cap) per billing cycle. Set to `[]` to turn threshold alerts off |
 | `cursorPlanUsage.monthlyBudgetPercent` | `0` | Optional budget as a percent of the plan. Warns once per cycle per meter when the end-of-cycle projection passes it. `0` = off. Projections start after 5% of the cycle |
-| `cursorPlanUsage.apiBaseUrl` | `https://api2.cursor.sh` | Dashboard API base URL |
+| `cursorPlanUsage.debug` | `false` | Write refresh, API, and auth diagnostics to the Plan Usage output channel. Tokens are never logged |
+| `cursorPlanUsage.apiBaseUrl` | `https://api2.cursor.sh` | Dashboard API base URL. Not on the Settings page |
 
 There is no `sessionToken` setting — use the Set / Clear Session Token commands instead.
 

@@ -283,3 +283,232 @@ describe('view.js rendering', () => {
     });
   });
 });
+
+function fullSettings(overrides: Record<string, unknown> = {}) {
+  return {
+    pollIntervalSeconds: 0,
+    refreshOnAiActivity: true,
+    statusBarMode: 'absolute',
+    alerts: true,
+    alertThresholds: [80, 95],
+    monthlyBudgetPercent: 0,
+    debug: false,
+    ...overrides,
+  };
+}
+
+function clickSettings(view: ReturnType<typeof mount>) {
+  const before = view.posted.length;
+  const gear = view.app().querySelector('#btn-settings') as HTMLButtonElement;
+  gear.click();
+  const msg = view.posted.slice(before).find(
+    (entry) =>
+      typeof entry === 'object' &&
+      entry !== null &&
+      (entry as { type?: string }).type === 'requestSettings'
+  ) as { requestId: number };
+  expect(msg).toBeTruthy();
+  return msg.requestId;
+}
+
+describe('settings page', () => {
+  it('shows a gear on the usage view and does not refresh when it opens', () => {
+    const view = mount();
+    const gear = view.app().querySelector('#btn-settings');
+    expect(gear?.getAttribute('aria-label')).toBe('Settings');
+    expect(gear?.querySelector('svg')).not.toBeNull();
+
+    view.send({ type: 'usageData', data: usage() });
+    expect(view.app().querySelector('h1')?.textContent).toBe('Pro Plan usage');
+    expect(view.app().querySelector('#btn-settings')).not.toBeNull();
+
+    const requestId = clickSettings(view);
+    expect(requestId).toBe(1);
+    expect(view.app().querySelector('h1')?.textContent).toBe('Settings');
+    expect(view.app().textContent).toContain('Loading settings');
+    expect(view.posted.filter((entry) => (entry as { type?: string }).type === 'refresh')).toEqual(
+      []
+    );
+    expect(view.app().querySelector('#btn-settings')).toBeNull();
+  });
+
+  it('renders each setting and returns to the usage view', () => {
+    const view = mount();
+    view.send({ type: 'usageData', data: usage() });
+    const requestId = clickSettings(view);
+    view.send({
+      type: 'settingsData',
+      requestId,
+      settings: fullSettings({
+        pollIntervalSeconds: 45,
+        refreshOnAiActivity: false,
+        statusBarMode: 'sinceLastCommit',
+        alerts: false,
+        alertThresholds: [70, 90],
+        monthlyBudgetPercent: 120,
+        debug: true,
+      }),
+    });
+
+    const app = view.app();
+    expect((app.querySelector('#set-pollIntervalSeconds') as HTMLInputElement).value).toBe('45');
+    expect((app.querySelector('#set-refreshOnAiActivity') as HTMLInputElement).checked).toBe(
+      false
+    );
+    expect((app.querySelector('#set-statusBarMode') as HTMLSelectElement).value).toBe(
+      'sinceLastCommit'
+    );
+    expect((app.querySelector('#set-alerts') as HTMLInputElement).checked).toBe(false);
+    expect((app.querySelector('#set-alertThresholds') as HTMLInputElement).value).toBe('70, 90');
+    expect((app.querySelector('#set-monthlyBudgetPercent') as HTMLInputElement).value).toBe(
+      '120'
+    );
+    expect((app.querySelector('#set-debug') as HTMLInputElement).checked).toBe(true);
+    expect(app.querySelector('label[for="set-pollIntervalSeconds"]')?.textContent).toBe(
+      'Poll interval'
+    );
+    expect(
+      app.querySelector('#set-pollIntervalSeconds')?.getAttribute('aria-describedby')
+    ).toContain('desc-pollIntervalSeconds');
+    expect(app.textContent).toContain('Changes save to your user settings.');
+    expect(app.textContent).toContain('0 = adaptive');
+    expect(app.textContent).toContain('Tokens are never logged');
+    expect(app.textContent).toContain('Secret Storage');
+
+    view.send({ type: 'usageData', data: usage({ planName: 'Ultra', autoPercentUsed: 91 }) });
+    expect(app.querySelector('h1')?.textContent).toBe('Settings');
+    expect(app.querySelector('#settings-form')).not.toBeNull();
+
+    const posted = view.posted.length;
+    (app.querySelector('#btn-back') as HTMLButtonElement).click();
+    expect(view.posted.length).toBe(posted);
+    expect(app.querySelector('h1')?.textContent).toBe('Ultra Plan usage');
+    expect(app.textContent).toContain('91% used');
+  });
+
+  it('keeps an in-flight error behind Settings and shows it on Back', () => {
+    const view = mount();
+    view.send({ type: 'openSettings' });
+    view.send({
+      type: 'error',
+      error: { kind: 'no_token', title: 'No token found', message: 'Sign in to Cursor' },
+    });
+
+    expect(view.app().querySelector('h1')?.textContent).toBe('Settings');
+    expect(view.app().querySelector('.state-error')).toBeNull();
+
+    (view.app().querySelector('#btn-back') as HTMLButtonElement).click();
+    expect(view.app().querySelector('.state-error')?.getAttribute('data-kind')).toBe('no_token');
+    expect(view.app().textContent).toContain('No token found');
+  });
+
+  it('ignores settings data until the page is open, and stale ids', () => {
+    const view = mount();
+    view.send({ type: 'settingsData', requestId: 1, settings: fullSettings({ debug: true }) });
+    expect(view.app().querySelector('#settings-form')).toBeNull();
+
+    view.send({ type: 'openSettings' });
+    view.send({ type: 'settingsData', requestId: 0, settings: fullSettings({ debug: true }) });
+    expect(view.app().querySelector('#settings-form')).toBeNull();
+    expect(view.app().textContent).toContain('Loading settings');
+
+    view.send({ type: 'settingsData', requestId: 1, settings: fullSettings({ debug: true }) });
+    expect((view.app().querySelector('#set-debug') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('escapes setting values', () => {
+    const view = mount();
+    view.send({ type: 'openSettings' });
+    view.send({
+      type: 'settingsData',
+      requestId: 1,
+      settings: fullSettings({ alertThresholds: ['<img src=x onerror=alert(1)>'] }),
+    });
+
+    expect(view.app().querySelector('img')).toBeNull();
+    expect((view.app().querySelector('#set-alertThresholds') as HTMLInputElement).value).toContain(
+      '<img'
+    );
+  });
+
+  it('posts edits, shows an error, and applies the saved value', () => {
+    const view = mount();
+    const requestId = clickSettings(view);
+    view.send({
+      type: 'settingsData',
+      requestId,
+      settings: fullSettings({ pollIntervalSeconds: 30 }),
+    });
+    const win = view.dom.window;
+
+    const poll = view.app().querySelector('#set-pollIntervalSeconds') as HTMLInputElement;
+    poll.value = '-5';
+    poll.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const pollUpdate = view.posted.at(-1) as { requestId: number; type: string; value: string };
+    expect(pollUpdate).toMatchObject({
+      type: 'updateSetting',
+      key: 'pollIntervalSeconds',
+      value: '-5',
+    });
+
+    view.send({
+      type: 'settingError',
+      requestId: pollUpdate.requestId,
+      key: 'pollIntervalSeconds',
+      message: 'Poll interval must be a number 0 or greater.',
+    });
+    const err = view.app().querySelector('#err-pollIntervalSeconds') as HTMLElement;
+    expect(err.hidden).toBe(false);
+    expect(err.textContent).toContain('0 or greater');
+    expect(poll.getAttribute('aria-invalid')).toBe('true');
+
+    poll.value = '12';
+    poll.dispatchEvent(new win.Event('input', { bubbles: true }));
+    expect(err.hidden).toBe(true);
+    expect(poll.hasAttribute('aria-invalid')).toBe(false);
+
+    const alerts = view.app().querySelector('#set-alerts') as HTMLInputElement;
+    alerts.checked = false;
+    alerts.dispatchEvent(new win.Event('change', { bubbles: true }));
+    expect(view.posted.at(-1)).toMatchObject({ type: 'updateSetting', key: 'alerts', value: false });
+
+    const mode = view.app().querySelector('#set-statusBarMode') as HTMLSelectElement;
+    mode.value = 'thisBranch';
+    mode.dispatchEvent(new win.Event('change', { bubbles: true }));
+    expect(view.posted.at(-1)).toMatchObject({
+      type: 'updateSetting',
+      key: 'statusBarMode',
+      value: 'thisBranch',
+    });
+
+    const thresholds = view.app().querySelector('#set-alertThresholds') as HTMLInputElement;
+    thresholds.value = '95, 80';
+    thresholds.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const thresholdUpdate = view.posted.at(-1) as { requestId: number };
+    expect(thresholdUpdate).toMatchObject({
+      type: 'updateSetting',
+      key: 'alertThresholds',
+      value: '95, 80',
+    });
+    view.send({
+      type: 'settingSaved',
+      requestId: thresholdUpdate.requestId,
+      key: 'alertThresholds',
+      value: [80, 95],
+    });
+    expect(thresholds.value).toBe('80, 95');
+
+    view.send({
+      type: 'settingSaved',
+      requestId: 9999,
+      key: 'alertThresholds',
+      value: [1],
+    });
+    expect(thresholds.value).toBe('80, 95');
+
+    (view.app().querySelector('#btn-set-token') as HTMLButtonElement).click();
+    (view.app().querySelector('#btn-clear-token') as HTMLButtonElement).click();
+    expect(view.posted).toContainEqual({ type: 'setSessionToken' });
+    expect(view.posted).toContainEqual({ type: 'clearSessionToken' });
+  });
+});
