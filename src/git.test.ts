@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { watchGitContext } from './git';
+import { watchGitContext, type GitContext } from './git';
 
 const gitMock = vi.hoisted(() => {
   const repoStateListeners: Array<() => void> = [];
@@ -74,6 +74,7 @@ describe('watchGitContext', () => {
     gitMock.setActivate(() => Promise.resolve());
     gitMock.repo.getRefs = undefined;
     gitMock.repo.rootUri = { fsPath: '/repo', scheme: 'file' };
+    gitMock.repo.state.HEAD = { name: 'feature', commit: 'abc123' };
     gitMock.resetRepoListeners();
   });
 
@@ -195,5 +196,227 @@ describe('watchGitContext', () => {
         value: head,
       });
     }
+  });
+
+  describe('default branch', () => {
+    function useRepo(root: string, branch: string) {
+      gitMock.setActive(true);
+      gitMock.repo.rootUri = { fsPath: root, scheme: 'file' };
+      gitMock.repo.state.HEAD = { name: branch, commit: 'abc123' };
+    }
+
+    function installRefs(spec: {
+      remote?: { branch: string; commit: string };
+      locals?: readonly string[];
+      fail?: boolean;
+    }) {
+      gitMock.repo.getRefs = ((query?: { pattern?: string }) => {
+        if (spec.fail) {
+          return Promise.reject(new Error('refs failed'));
+        }
+        const pattern = query?.pattern ?? '';
+        if (pattern === 'refs/remotes/*/HEAD') {
+          if (!spec.remote) return Promise.resolve([]);
+          return Promise.resolve([
+            { name: 'refs/remotes/origin/HEAD', commit: spec.remote.commit },
+          ]);
+        }
+        if (pattern === 'refs/remotes/*/*') {
+          if (!spec.remote) return Promise.resolve([]);
+          return Promise.resolve([
+            { name: 'refs/remotes/origin/HEAD', commit: spec.remote.commit },
+            {
+              name: `refs/remotes/origin/${spec.remote.branch}`,
+              commit: spec.remote.commit,
+            },
+          ]);
+        }
+        if (pattern.startsWith('refs/heads/')) {
+          const name = pattern.slice('refs/heads/'.length);
+          if (spec.locals?.includes(name)) {
+            return Promise.resolve([{ name: `refs/heads/${name}` }]);
+          }
+          return Promise.resolve([]);
+        }
+        return Promise.resolve([]);
+      }) as typeof gitMock.repo.getRefs;
+    }
+
+    async function collect(): Promise<{
+      seen: GitContext[];
+      dispose: () => void;
+      bump: () => Promise<void>;
+    }> {
+      const seen: GitContext[] = [];
+      const subscription = watchGitContext((ctx) => {
+        if (ctx) seen.push(ctx);
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      return {
+        seen,
+        dispose: () => subscription.dispose(),
+        bump: async () => {
+          for (const cb of [...gitMock.repoStateListeners]) cb();
+          await vi.advanceTimersByTimeAsync(500);
+        },
+      };
+    }
+
+    it('does not label an unresolved default checkout as a feature branch', async () => {
+      vi.useFakeTimers();
+      useRepo('/repo-trunk', 'trunk');
+      installRefs({});
+
+      const { seen, dispose } = await collect();
+      dispose();
+
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({
+        branchName: 'trunk',
+        isDefaultBranch: true,
+      });
+      expect(seen[0]?.thisBranchKey).toBeUndefined();
+    });
+
+    it('does not cache a missed detection, so a later read can learn trunk', async () => {
+      vi.useFakeTimers();
+      useRepo('/repo-retry', 'feature');
+      installRefs({});
+
+      const { seen, dispose, bump } = await collect();
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({
+        branchName: 'feature',
+        isDefaultBranch: true,
+      });
+      expect(seen[0]?.thisBranchKey).toBeUndefined();
+
+      installRefs({ remote: { branch: 'trunk', commit: 'def456' } });
+      await bump();
+
+      expect(seen).toHaveLength(2);
+      expect(seen[1]).toMatchObject({
+        branchName: 'feature',
+        isDefaultBranch: false,
+        thisBranchKey: '/repo-retry@feature',
+      });
+
+      gitMock.repo.state.HEAD = { name: 'trunk', commit: 'def456' };
+      await bump();
+
+      expect(seen).toHaveLength(3);
+      expect(seen[2]).toMatchObject({
+        branchName: 'trunk',
+        isDefaultBranch: true,
+      });
+      expect(seen[2]?.thisBranchKey).toBeUndefined();
+      dispose();
+    });
+
+    it('does not pin main when getRefs fails on a trunk checkout', async () => {
+      vi.useFakeTimers();
+      useRepo('/repo-refs-fail', 'trunk');
+      installRefs({ fail: true });
+
+      const { seen, dispose, bump } = await collect();
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({
+        branchName: 'trunk',
+        isDefaultBranch: true,
+      });
+      expect(seen[0]?.thisBranchKey).toBeUndefined();
+
+      installRefs({ remote: { branch: 'trunk', commit: 'ccc' } });
+      await bump();
+      expect(seen).toHaveLength(1);
+
+      gitMock.repo.getRefs = () => Promise.reject(new Error('refs failed'));
+      gitMock.repo.state.HEAD = { name: 'feature', commit: 'ddd' };
+      await bump();
+      expect(seen.at(-1)).toMatchObject({
+        branchName: 'feature',
+        isDefaultBranch: false,
+        thisBranchKey: '/repo-refs-fail@feature',
+      });
+      dispose();
+    });
+
+    it('hides This branch when getRefs is missing and HEAD is not a classic default', async () => {
+      vi.useFakeTimers();
+      useRepo('/repo-no-refs-api', 'feature');
+      gitMock.repo.getRefs = undefined;
+
+      const { seen, dispose, bump } = await collect();
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({
+        branchName: 'feature',
+        isDefaultBranch: true,
+      });
+      expect(seen[0]?.thisBranchKey).toBeUndefined();
+
+      installRefs({ remote: { branch: 'trunk', commit: 'eee' } });
+      gitMock.repo.state.HEAD = { name: 'feature', commit: 'abc123' };
+      await bump();
+      expect(seen.at(-1)).toMatchObject({
+        branchName: 'feature',
+        isDefaultBranch: false,
+        thisBranchKey: '/repo-no-refs-api@feature',
+      });
+      dispose();
+    });
+
+    it('treats a remote HEAD of trunk as the default and remembers it', async () => {
+      vi.useFakeTimers();
+      useRepo('/repo-remote-trunk', 'trunk');
+      installRefs({ remote: { branch: 'trunk', commit: 'aaa' } });
+
+      const { seen, dispose, bump } = await collect();
+      expect(seen[0]).toMatchObject({
+        branchName: 'trunk',
+        isDefaultBranch: true,
+      });
+      expect(seen[0]?.thisBranchKey).toBeUndefined();
+
+      gitMock.repo.getRefs = () => Promise.reject(new Error('refs failed'));
+      gitMock.repo.state.HEAD = { name: 'feature', commit: 'bbb' };
+      await bump();
+      expect(seen.at(-1)).toMatchObject({
+        branchName: 'feature',
+        isDefaultBranch: false,
+        thisBranchKey: '/repo-remote-trunk@feature',
+      });
+      dispose();
+    });
+
+    it('still marks a feature branch when a local main exists', async () => {
+      vi.useFakeTimers();
+      useRepo('/repo-local-main', 'feature');
+      installRefs({ locals: ['main'] });
+
+      const { seen, dispose } = await collect();
+      dispose();
+
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({
+        branchName: 'feature',
+        isDefaultBranch: false,
+        thisBranchKey: '/repo-local-main@feature',
+      });
+    });
+
+    it('treats a classic HEAD name as the default when getRefs is missing', async () => {
+      vi.useFakeTimers();
+      for (const branch of ['main', 'master', 'develop'] as const) {
+        useRepo(`/repo-head-${branch}`, branch);
+        gitMock.repo.getRefs = undefined;
+        const { seen, dispose } = await collect();
+        dispose();
+        expect(seen.at(-1)).toMatchObject({
+          branchName: branch,
+          isDefaultBranch: true,
+        });
+        expect(seen.at(-1)?.thisBranchKey).toBeUndefined();
+      }
+    });
   });
 });
