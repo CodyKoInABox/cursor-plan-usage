@@ -19,6 +19,7 @@ type HostToWebview =
   | { type: 'error'; error: ErrorInfo }
   | { type: 'loading' }
   | { type: 'refreshDone' }
+  | { type: 'refreshedAt'; refreshedAt: string }
   | { type: 'openSettings' }
   | { type: 'settingsData'; requestId?: number; settings: PlanUsageSettings }
   | { type: 'settingSaved'; requestId?: number; key: SettingsKey; value: SettingValue }
@@ -129,12 +130,22 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
   /** Returns false when usage metrics are unchanged (UI not rewritten). */
   showUsage(data: UsageSnapshot, opts?: { force?: boolean }): boolean {
     if (!opts?.force && sameUsage(this.lastSnapshot, data)) {
+      this.patchRefreshedAt(data.refreshedAt);
       return false;
     }
     this.lastSnapshot = data;
     this.lastError = undefined;
     this.post({ type: 'usageData', data });
     return true;
+  }
+
+  /** A new fetch time is worth showing even when the meters did not move. */
+  private patchRefreshedAt(refreshedAt: string): void {
+    if (!this.lastSnapshot || this.lastSnapshot.refreshedAt === refreshedAt) {
+      return;
+    }
+    this.lastSnapshot = { ...this.lastSnapshot, refreshedAt };
+    this.post({ type: 'refreshedAt', refreshedAt });
   }
 
   showError(error: ErrorInfo): void {
