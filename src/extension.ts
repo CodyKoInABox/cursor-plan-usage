@@ -46,7 +46,7 @@ import {
   recentDebugLines,
   showDebugChannel,
 } from './log';
-import { pollDelayMs } from './poll';
+import { MIN_REFRESH_GAP_MS, pollDelayMs } from './poll';
 import { probeDays, summarizeAggregation } from './usageProbe';
 import { buildDiagnostics } from './diagnostics';
 import { toUsageCsv } from './exportCsv';
@@ -65,10 +65,8 @@ import {
   UsageWindowTracker,
 } from './usageWindows';
 
-/** Hard floor between API calls (except force). */
 /** Days the debug-only daily usage probe asks about (one request each). */
 const PROBE_DAYS = 14;
-const MIN_REFRESH_GAP_MS = 12_000;
 /** Refetch on focus/panel if older than this. */
 const STALE_ON_FOCUS_MS = 15_000;
 /** Debounce after ai-tracking.db writes before hitting the API. */

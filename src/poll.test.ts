@@ -6,6 +6,7 @@ import {
   IDLE_POLL_MS,
   MAX_POLL_INTERVAL_SECONDS,
   MAX_TIMEOUT_DELAY_MS,
+  MIN_REFRESH_GAP_MS,
   pollDelayMs,
 } from './poll';
 
@@ -38,11 +39,11 @@ describe('pollDelayMs', () => {
   });
 
   it('uses a configured idle interval down to the 12 second refresh gap', () => {
-    expect(delay(0.5)).toBe(12_000);
-    expect(delay(1)).toBe(12_000);
-    expect(delay(11)).toBe(12_000);
-    expect(delay(11.9)).toBe(12_000);
-    expect(delay(12)).toBe(12_000);
+    expect(delay(0.5)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(1)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(11)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(11.9)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(12)).toBe(MIN_REFRESH_GAP_MS);
     expect(delay(12.5)).toBe(12_500);
     expect(delay(29)).toBe(29_000);
     expect(delay(30)).toBe(30_000);
