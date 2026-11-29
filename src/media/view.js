@@ -787,6 +787,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       '<button type="button" id="btn-set-token">Set token</button>' +
       '<button type="button" id="btn-clear-token">Clear token</button>' +
       '</div>' +
+      '<p class="setting-error" id="err-session-token" role="status" hidden></p>' +
       '</div>' +
       '</form>';
     bindSettingsForm();
@@ -817,11 +818,13 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const clearToken = document.getElementById('btn-clear-token');
     if (setToken) {
       setToken.addEventListener('click', () => {
+        clearSessionTokenError();
         vscode.postMessage({ type: 'setSessionToken' });
       });
     }
     if (clearToken) {
       clearToken.addEventListener('click', () => {
+        clearSessionTokenError();
         vscode.postMessage({ type: 'clearSessionToken' });
       });
     }
@@ -853,6 +856,23 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     }
   }
 
+  function showSessionTokenError(message) {
+    const err = document.getElementById('err-session-token');
+    if (!err) return;
+    err.textContent =
+      typeof message === 'string' && message.trim()
+        ? message
+        : 'Could not clear the session token.';
+    err.hidden = false;
+  }
+
+  function clearSessionTokenError() {
+    const err = document.getElementById('err-session-token');
+    if (!err) return;
+    err.textContent = '';
+    err.hidden = true;
+  }
+
   function canonicalInput(key, value, el) {
     if (el.type === 'checkbox') return value === true;
     if (key === 'alertThresholds' && Array.isArray(value)) return value.join(', ');
@@ -878,14 +898,18 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
   function onSettingError(msg) {
     if (page !== 'settings' || !msg) return;
     const key = typeof msg.key === 'string' ? msg.key : '';
-    const pending = key ? pendingWrites[key] : undefined;
+    if (!key) {
+      if (typeof msg.requestId === 'number') return;
+      showSessionTokenError(msg.message);
+      return;
+    }
+    const pending = pendingWrites[key];
     if (pending && msg.requestId !== pending.requestId) return;
     if (!pending && typeof msg.requestId === 'number') return;
     if (pending) {
       committed[key] = pending.prev;
       delete pendingWrites[key];
     }
-    if (!key) return;
     const el = document.getElementById('set-' + key);
     const err = document.getElementById('err-' + key);
     if (el) el.setAttribute('aria-invalid', 'true');
