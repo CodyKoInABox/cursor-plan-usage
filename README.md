@@ -52,7 +52,7 @@ After install, open the **Plan Usage** icon in the activity bar, or run **Plan U
 ## Privacy
 
 - Your access token is read from Cursor’s local DB into memory (or from Cursor **SecretStorage** if you set an override). It is **never written to disk** by this extension.
-- The only network traffic is the usage request to Cursor’s API (`api2.cursor.sh` by default).
+- The only network traffic is the usage request to Cursor’s API (`https://api2.cursor.sh`). Any other host is refused, and a workspace setting cannot choose the host.
 - No telemetry. Your account email is not shown in the UI.
 
 ## Commands
@@ -71,7 +71,7 @@ After install, open the **Plan Usage** icon in the activity bar, or run **Plan U
 
 ## Settings
 
-Open Settings with the gear at the top of the sidebar, **Plan Usage: Open Settings**, or the gear on the view title. The page reads your values when it opens and saves each change to user settings. **Set token** and **Clear token** run the session token commands. `apiBaseUrl` stays in the Cursor Settings editor.
+Open Settings with the gear at the top of the sidebar, **Plan Usage: Open Settings**, or the gear on the view title. The page reads your values when it opens and saves each change to user settings. **Set token** and **Clear token** run the session token commands. `apiBaseUrl` stays in the Cursor Settings editor. It is application-scoped: only your user value is read, and only `https://api2.cursor.sh` is accepted, so a workspace cannot choose where the session token is sent.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ Open Settings with the gear at the top of the sidebar, **Plan Usage: Open Settin
 | `cursorPlanUsage.alertThresholds` | `[80, 95]` | Percentages that trigger a warning. Each one fires once per meter (including the on-demand cap) per billing cycle. Set to `[]` to turn threshold alerts off |
 | `cursorPlanUsage.monthlyBudgetPercent` | `0` | Optional budget as a percent of the plan. Warns once per cycle per meter when the end-of-cycle projection passes it. `0` = off. Projections start after 5% of the cycle |
 | `cursorPlanUsage.debug` | `false` | Write refresh, API, and auth diagnostics to the Plan Usage output channel. Tokens are never logged |
-| `cursorPlanUsage.apiBaseUrl` | `https://api2.cursor.sh` | Dashboard API base URL. Not on the Settings page |
+| `cursorPlanUsage.apiBaseUrl` | `https://api2.cursor.sh` | Dashboard API base URL. Application-scoped and restricted. Only this host is accepted. Not on the Settings page |
 
 There is no `sessionToken` setting — use the Set / Clear Session Token commands instead.
 
@@ -99,6 +99,7 @@ Before opening an issue, run **Plan Usage: Copy Diagnostics** and paste the outp
 | **Could not read Cursor session from local DB: unable to open database file** | Update to 0.3.2+. 0.3.1 could not open Cursor's WAL-mode `state.vscdb`. |
 | **No token found** | Sign in to Cursor, or run **Plan Usage: Set Session Token** with a valid session token / JWT. |
 | **401 `ERROR_NOT_LOGGED_IN`** | Builds before 0.3.3 sent Cursor's encrypted token (`cursor-safe-storage:v1:…`) as-is. Update to 0.3.3+, which decrypts it in memory. If it still fails, re-sign into Cursor, or set a real JWT via **Plan Usage: Set Session Token**. |
+| **API base URL was refused** | `cursorPlanUsage.apiBaseUrl` has to be `https://api2.cursor.sh`. Remove the setting or set it back to that. A workspace value is ignored. |
 | **DPAPI unprotect failed: PowerShell …** (Windows) | Windows decryption calls `powershell.exe`. AppLocker, WDAC, or another policy can block it. Use **Plan Usage: Set Session Token** with a JWT. |
 | **Token expired** | The session token is past its `exp`. Sign in to Cursor again, or set a fresh JWT with **Plan Usage: Set Session Token**. |
 | **Remote-SSH / WSL** | The extension runs in the **local** Cursor UI and uses the local session DB. If usage looks wrong in a remote window, use a local window or set a session token override. **Since last commit** / **This branch** need the built-in git API and stay hidden when it is unavailable in remote UI hosts. |
