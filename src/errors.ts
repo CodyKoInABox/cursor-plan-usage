@@ -80,6 +80,13 @@ export function describeError(err: unknown): ErrorInfo {
         };
       }
       return { kind: 'api', title: 'Cursor API error', message };
+    case 'ApiBaseUrlError':
+      return {
+        kind: 'api',
+        title: 'API base URL was refused',
+        message,
+        hint: 'Set cursorPlanUsage.apiBaseUrl to https://api2.cursor.sh, or remove it. A workspace cannot change this.',
+      };
     default:
       return { kind: 'unknown', title: 'Could not load plan usage', message };
   }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ApiBaseUrlError } from './apiBaseUrl';
 import { describeError, TokenError } from './errors';
 import { SafeStorageError } from './safeStorage';
 import { UnexpectedResponseError } from './usageShape';
@@ -33,6 +34,14 @@ describe('describeError', () => {
     const info = describeError(apiError(500, 'Cursor API ... failed (500)'));
     expect(info.kind).toBe('api');
     expect(info.hint).toBeUndefined();
+  });
+
+  it('maps a refused API base URL to a hint that names the known host', () => {
+    const info = describeError(new ApiBaseUrlError());
+    expect(info.kind).toBe('api');
+    expect(info.title).toMatch(/refused/);
+    expect(info.hint).toMatch(/https:\/\/api2\.cursor\.sh/);
+    expect(info.hint).toMatch(/workspace/i);
   });
 
   it('maps a shape mismatch to unexpected-response', () => {

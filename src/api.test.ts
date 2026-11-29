@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthResult } from './types';
 
 /**
- * Layers a workspace configuration service would report. `get` below merges
- * them the way VS Code does (folder, workspace, then user), which is how a
- * `.vscode/settings.json` value becomes the request URL today.
+ * Layers `inspect('apiBaseUrl')` reports. `get` still merges folder over
+ * workspace over user, which is the value the extension used to request.
+ * These tests assert the bearer token does not follow that merge.
  */
 const layers = vi.hoisted(() => ({
   globalValue: undefined as unknown,
