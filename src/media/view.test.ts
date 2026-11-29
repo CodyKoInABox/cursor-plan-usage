@@ -372,6 +372,7 @@ describe('settings page', () => {
     ).toContain('desc-pollIntervalSeconds');
     expect(app.textContent).toContain('Changes save to your user settings.');
     expect(app.textContent).toContain('0 = adaptive');
+    expect(app.textContent).toContain('12 seconds');
     expect(app.textContent).toContain('2147483');
     expect(app.textContent).toContain('Tokens are never logged');
     expect(app.textContent).toContain('Secret Storage');
