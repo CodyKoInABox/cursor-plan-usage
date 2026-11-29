@@ -567,6 +567,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('cursorPlanUsage.refresh', () =>
       requestRefresh('manual', { silent: false, force: true })
     ),
+    vscode.commands.registerCommand('cursorPlanUsage.openSettings', () => {
+      void provider.openSettings();
+    }),
     vscode.commands.registerCommand('cursorPlanUsage.setSessionToken', async () => {
       const value = await vscode.window.showInputBox({
         title: 'Plan Usage: Set Session Token',
