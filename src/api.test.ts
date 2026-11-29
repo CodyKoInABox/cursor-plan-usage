@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearPlanNameCache, fetchUsageSnapshot, PLAN_INFO_MAX_AGE_MS } from './api';
+import type { AuthResult } from './types';
+
+vi.mock('vscode', () => ({
+  workspace: {
+    getConfiguration: () => ({
+      get: (_key: string, fallback?: unknown) => fallback,
+    }),
+  },
+}));
+
+const auth: AuthResult = {
+  accessToken: 'test-token',
+  membershipType: 'pro',
+  source: 'db',
+};
+
+type Endpoint = 'usage' | 'plan';
+
+function usageBody(membershipType = 'pro', autoPercentUsed = 28.5): Record<string, unknown> {
+  return {
+    planUsage: {
+      autoPercentUsed,
+      apiPercentUsed: 40,
+      includedSpend: 2000,
+      limit: 2000,
+    },
+    billingCycleStart: '1793491200000',
+    billingCycleEnd: '1796083200000',
+    membershipType,
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function installFetch(options?: {
+  planName?: string | (() => string);
+  planStatus?: number;
+  usage?: (call: number) => Record<string, unknown>;
+}): { calls: Endpoint[] } {
+  const calls: Endpoint[] = [];
+  let usageCalls = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const path = String(url);
+      if (path.endsWith('/aiserver.v1.DashboardService/GetCurrentPeriodUsage')) {
+        calls.push('usage');
+        usageCalls += 1;
+        return jsonResponse(options?.usage?.(usageCalls) ?? usageBody());
+      }
+      if (path.endsWith('/aiserver.v1.DashboardService/GetPlanInfo')) {
+        calls.push('plan');
+        if ((options?.planStatus ?? 200) !== 200) {
+          return jsonResponse({ error: 'unavailable' }, options?.planStatus ?? 500);
+        }
+        const planName =
+          typeof options?.planName === 'function'
+            ? options.planName()
+            : (options?.planName ?? 'Ultra');
+        return jsonResponse({ planInfo: { planName } });
+      }
+      throw new Error(`unexpected ${path}`);
+    })
+  );
+  return { calls };
+}
+
+describe('fetchUsageSnapshot plan name cache', () => {
+  beforeEach(() => {
+    clearPlanNameCache();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    clearPlanNameCache();
+  });
+
+  it('reuses the plan name so later refreshes only fetch usage', async () => {
+    const { calls } = installFetch({
+      planName: 'Ultra',
+      usage: (call) => usageBody('pro', call === 1 ? 10 : 55),
+    });
+
+    const first = await fetchUsageSnapshot(auth);
+    const second = await fetchUsageSnapshot(auth);
+
+    expect(first.planName).toBe('Ultra');
+    expect(first.autoPercentUsed).toBe(10);
+    expect(second.planName).toBe('Ultra');
+    expect(second.autoPercentUsed).toBe(55);
+    expect(second.membershipType).toBe('pro');
+    expect(calls).toEqual(['usage', 'plan', 'usage']);
+  });
+
+  it('fetches plan info again when the membership type changes', async () => {
+    let planCalls = 0;
+    const { calls } = installFetch({
+      planName: () => (planCalls++ === 0 ? 'Pro' : 'Business'),
+      usage: (call) => usageBody(call === 1 ? 'pro' : 'business', 12),
+    });
+
+    const first = await fetchUsageSnapshot(auth);
+    const second = await fetchUsageSnapshot(auth);
+
+    expect(first.planName).toBe('Pro');
+    expect(second.planName).toBe('Business');
+    expect(second.membershipType).toBe('business');
+    expect(calls).toEqual(['usage', 'plan', 'usage', 'plan']);
+  });
+
+  it('keeps the cached name until the plan-info age, then fetches again', async () => {
+    let planCalls = 0;
+    const { calls } = installFetch({
+      planName: () => (planCalls++ === 0 ? 'Pro' : 'Pro Plus'),
+    });
+
+    expect((await fetchUsageSnapshot(auth)).planName).toBe('Pro');
+    vi.advanceTimersByTime(PLAN_INFO_MAX_AGE_MS - 1);
+    expect((await fetchUsageSnapshot(auth)).planName).toBe('Pro');
+    expect(calls.filter((call) => call === 'plan')).toHaveLength(1);
+
+    vi.advanceTimersByTime(1);
+    expect((await fetchUsageSnapshot(auth)).planName).toBe('Pro Plus');
+    expect(calls.filter((call) => call === 'plan')).toHaveLength(2);
+    expect(calls.filter((call) => call === 'usage')).toHaveLength(3);
+  });
+
+  it('still shows usage when plan info fails, and does not retry every refresh', async () => {
+    const failed = installFetch({
+      planStatus: 500,
+      usage: () => usageBody('pro_plus'),
+    });
+    const first = await fetchUsageSnapshot(auth);
+
+    expect(first.planName).toBe('Pro+');
+    expect(first.autoPercentUsed).toBe(28.5);
+    expect(first.apiPercentUsed).toBe(40);
+    expect(first.membershipType).toBe('pro_plus');
+    expect(failed.calls).toEqual(['usage', 'plan']);
+
+    const again = installFetch({
+      planName: 'Ultra',
+      usage: () => usageBody('pro_plus'),
+    });
+    const second = await fetchUsageSnapshot(auth);
+    expect(second.planName).toBe('Pro+');
+    expect(again.calls).toEqual(['usage']);
+
+    vi.advanceTimersByTime(PLAN_INFO_MAX_AGE_MS);
+    const recovered = await fetchUsageSnapshot(auth);
+    expect(recovered.planName).toBe('Ultra');
+    expect(again.calls).toEqual(['usage', 'usage', 'plan']);
+  });
+
+  it('falls back to the membership name when plan info is blank', async () => {
+    const { calls } = installFetch({ planName: '   ', usage: () => usageBody('team') });
+
+    const first = await fetchUsageSnapshot(auth);
+    const second = await fetchUsageSnapshot(auth);
+
+    expect(first.planName).toBe('Business');
+    expect(second.planName).toBe('Business');
+    expect(calls).toEqual(['usage', 'plan', 'usage']);
+  });
+
+  it('prefers the plan-info name over the membership title', async () => {
+    const { calls } = installFetch({
+      planName: 'Acme Team',
+      usage: () => usageBody('team'),
+    });
+
+    const snapshot = await fetchUsageSnapshot(auth);
+    expect(snapshot.planName).toBe('Acme Team');
+    expect(snapshot.membershipType).toBe('team');
+    expect(calls).toEqual(['usage', 'plan']);
+  });
+
+  it('refetches plan info when the access token changes', async () => {
+    let planCalls = 0;
+    const { calls } = installFetch({
+      planName: () => (planCalls++ === 0 ? 'Acme Team' : 'Other Team'),
+      usage: () => usageBody('team'),
+    });
+
+    const first = await fetchUsageSnapshot({ ...auth, accessToken: 'token-a' });
+    const second = await fetchUsageSnapshot({ ...auth, accessToken: 'token-b' });
+
+    expect(first.planName).toBe('Acme Team');
+    expect(second.planName).toBe('Other Team');
+    expect(calls).toEqual(['usage', 'plan', 'usage', 'plan']);
+  });
+
+  it('uses the auth membership when the usage body omits it', async () => {
+    const { calls } = installFetch({
+      planStatus: 500,
+      usage: () => {
+        const body = usageBody();
+        delete body.membershipType;
+        return body;
+      },
+    });
+
+    const snapshot = await fetchUsageSnapshot({
+      ...auth,
+      membershipType: 'free_trial',
+    });
+
+    expect(snapshot.planName).toBe('Free');
+    expect(snapshot.membershipType).toBe('free_trial');
+    expect(calls).toEqual(['usage', 'plan']);
+  });
+});

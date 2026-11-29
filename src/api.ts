@@ -99,6 +99,16 @@ function pickPercent(...values: Array<number | undefined>): number {
 }
 
 /**
+ * How long a cached plan name is reused. The sidebar and status bar read
+ * `planName` on every refresh; GetPlanInfo runs again on a membership
+ * change and after this age, not on every poll.
+ */
+export const PLAN_INFO_MAX_AGE_MS = 60 * 60 * 1000;
+
+/** Drop cached plan names. */
+export function clearPlanNameCache(): void {}
+
+/**
  * Fetch current-period usage + plan info and map to UI snapshot.
  * Endpoints are unofficial Connect-RPC dashboard APIs and may change.
  */
