@@ -24,6 +24,7 @@ vi.mock('vscode', () => ({
   ConfigurationTarget: { Global: 1 },
 }));
 
+import type { UsageSnapshot } from './types';
 import { UsageViewProvider } from './usageViewProvider';
 
 function mountProvider() {
@@ -127,5 +128,51 @@ describe('error screen refresh', () => {
     view.provider.refreshSettled();
 
     expect(view.posted).toEqual([{ type: 'refreshDone' }]);
+  });
+});
+
+function usageSnapshot(refreshedAt: string): UsageSnapshot {
+  return {
+    planName: 'Pro',
+    autoPercentUsed: 10,
+    apiPercentUsed: 20,
+    billingCycleEnd: '2026-12-01T00:00:00.000Z',
+    refreshedAt,
+  };
+}
+
+describe('unchanged usage timestamps', () => {
+  it('posts the new timestamp without rewriting the panel', () => {
+    const view = mountProvider();
+    view.provider.showUsage(usageSnapshot('2026-11-01T00:00:00.000Z'));
+    view.posted.length = 0;
+
+    const changed = view.provider.showUsage(usageSnapshot('2026-11-01T00:03:00.000Z'));
+
+    expect(changed).toBe(false);
+    expect(view.posted).toEqual([
+      { type: 'refreshedAt', refreshedAt: '2026-11-01T00:03:00.000Z' },
+    ]);
+  });
+
+  it('skips the patch when the timestamp is unchanged', () => {
+    const view = mountProvider();
+    const data = usageSnapshot('2026-11-01T00:00:00.000Z');
+    view.provider.showUsage(data);
+    view.posted.length = 0;
+
+    expect(view.provider.showUsage({ ...data })).toBe(false);
+    expect(view.posted).toEqual([]);
+  });
+
+  it('still rewrites the panel when the refresh is forced', () => {
+    const view = mountProvider();
+    view.provider.showUsage(usageSnapshot('2026-11-01T00:00:00.000Z'));
+    view.posted.length = 0;
+
+    expect(
+      view.provider.showUsage(usageSnapshot('2026-11-01T00:03:00.000Z'), { force: true })
+    ).toBe(true);
+    expect(view.posted[0]).toMatchObject({ type: 'usageData' });
   });
 });
