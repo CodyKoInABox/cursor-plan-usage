@@ -282,6 +282,97 @@ describe('view.js rendering', () => {
       expect(sub.classList.contains('projection-over')).toBe(true);
     });
   });
+
+  describe('included plan spend', () => {
+    it('shows included spend under the plan title and keeps the percent meters', () => {
+      const view = mount();
+      view.send({
+        type: 'usageData',
+        data: usage({ includedSpendCents: 340, includedLimitCents: 2000 }),
+      });
+
+      const line = view.app().querySelector('.header .plan-included');
+      expect(line?.textContent).toBe('$3.40 / $20.00 included');
+      expect(view.app().querySelector('h1')?.textContent).toBe('Pro Plan usage');
+      expect(view.app().textContent).toContain('28.5% used');
+      expect(view.app().textContent).toContain('40% used');
+
+      const cursor = view.app().querySelector('.section .section-title');
+      expect(cursor?.textContent).toBe('Cursor Models');
+      expect(line).not.toBeNull();
+      expect(
+        line!.compareDocumentPosition(cursor!) &
+          view.dom.window.Node.DOCUMENT_POSITION_FOLLOWING
+      ).not.toBe(0);
+    });
+
+    it('shows a zero included spend when the limit is present', () => {
+      const view = mount();
+      view.send({
+        type: 'usageData',
+        data: usage({ includedSpendCents: 0, includedLimitCents: 2000 }),
+      });
+
+      expect(view.app().querySelector('.plan-included')?.textContent).toBe(
+        '$0.00 / $20.00 included'
+      );
+    });
+
+    it('keeps included spend distinct from the on-demand meter', () => {
+      const view = mount();
+      view.send({
+        type: 'usageData',
+        data: usage({
+          includedSpendCents: 2000,
+          includedLimitCents: 4000,
+          onDemand: { mode: 'fixed', usedCents: 340, limitCents: 2000 },
+        }),
+      });
+
+      expect(view.app().querySelector('.header .plan-included')?.textContent).toBe(
+        '$20.00 / $40.00 included'
+      );
+      expect(
+        view.app().querySelector('.section-on-demand .percent')?.textContent
+      ).toBe('$3.40 / $20.00');
+    });
+
+    it('stays hidden when either included field is missing or not finite', () => {
+      const view = mount();
+      view.send({ type: 'usageData', data: usage() });
+      expect(view.app().querySelector('.plan-included')).toBeNull();
+
+      view.send({
+        type: 'usageData',
+        data: usage({ includedSpendCents: 2000 }),
+      });
+      expect(view.app().querySelector('.plan-included')).toBeNull();
+
+      view.send({
+        type: 'usageData',
+        data: usage({ includedLimitCents: 2000 }),
+      });
+      expect(view.app().querySelector('.plan-included')).toBeNull();
+
+      view.send({
+        type: 'usageData',
+        data: usage({
+          includedSpendCents: Number.POSITIVE_INFINITY,
+          includedLimitCents: 2000,
+        }),
+      });
+      expect(view.app().querySelector('.plan-included')).toBeNull();
+
+      view.send({
+        type: 'usageData',
+        data: usage({
+          includedSpendCents: 1500,
+          includedLimitCents: Number.NaN,
+        }),
+      });
+      expect(view.app().querySelector('.plan-included')).toBeNull();
+    });
+  });
 });
 
 function fullSettings(overrides: Record<string, unknown> = {}) {
