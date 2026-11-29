@@ -211,6 +211,31 @@ describe('view.js rendering', () => {
     expect(view.posted).toContainEqual({ type: 'refresh' });
   });
 
+  it('re-enables Refresh when the in-flight refresh settles without a new page', () => {
+    const view = mount();
+    const error = {
+      kind: 'token-missing',
+      title: 'No Cursor session found',
+      message: 'Sign in to Cursor',
+      hint: 'Set a session token',
+    };
+    view.send({ type: 'error', error });
+
+    const button = () =>
+      view.app().querySelector('#btn-refresh') as HTMLButtonElement;
+    button().click();
+    expect(button().disabled).toBe(true);
+
+    view.send({ type: 'refreshDone' });
+    expect(button().disabled).toBe(false);
+
+    button().click();
+    expect(button().disabled).toBe(true);
+    expect(view.posted.filter((m) => (m as { type?: string }).type === 'refresh')).toHaveLength(
+      2
+    );
+  });
+
   describe('on-demand meter', () => {
     it('shows spend against the cap with a bar, between Other Models and the windows', () => {
       const view = mount();
