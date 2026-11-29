@@ -104,4 +104,6 @@ Uses unofficial Cursor Connect-RPC dashboard endpoints. Those APIs can change or
 
 ## License
 
-[MIT](LICENSE) · Created by [CodyKoInABox](https://github.com/CodyKoInABox)
+This project is licensed under the GNU General Public License v3.0 (GPL-3.0), Copyright (C) 2026 Maruan Biasi El Achkar. See [LICENSE](LICENSE).
+
+[GPL-3.0](LICENSE) · Created by [CodyKoInABox](https://github.com/CodyKoInABox)
