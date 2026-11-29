@@ -1,4 +1,5 @@
 import { normalizeThresholds } from './alerts';
+import { MAX_POLL_INTERVAL_SECONDS } from './poll';
 
 export const STATUS_BAR_MODES = [
   'absolute',
@@ -259,8 +260,8 @@ function validateSetting(key: unknown, value: unknown): SettingValidation {
         key,
         value,
         0,
-        Number.POSITIVE_INFINITY,
-        'Poll interval must be a number 0 or greater.'
+        MAX_POLL_INTERVAL_SECONDS,
+        `Poll interval must be a number from 0 to ${MAX_POLL_INTERVAL_SECONDS}.`
       );
     case 'monthlyBudgetPercent':
       return validateNumber(

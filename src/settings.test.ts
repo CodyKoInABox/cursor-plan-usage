@@ -106,7 +106,7 @@ describe('planSettingsAction', () => {
     ).toEqual({
       type: 'reject',
       key: 'pollIntervalSeconds',
-      message: 'Poll interval must be a number 0 or greater.',
+      message: `Poll interval must be a number from 0 to ${MAX_POLL_INTERVAL_SECONDS}.`,
     });
     expect(
       planSettingsAction({ type: 'updateSetting', key: 'pollIntervalSeconds', value: '' })

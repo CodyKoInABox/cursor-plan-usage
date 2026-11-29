@@ -372,6 +372,7 @@ describe('settings page', () => {
     ).toContain('desc-pollIntervalSeconds');
     expect(app.textContent).toContain('Changes save to your user settings.');
     expect(app.textContent).toContain('0 = adaptive');
+    expect(app.textContent).toContain('2147483');
     expect(app.textContent).toContain('Tokens are never logged');
     expect(app.textContent).toContain('Secret Storage');
 
@@ -455,11 +456,11 @@ describe('settings page', () => {
       type: 'settingError',
       requestId: pollUpdate.requestId,
       key: 'pollIntervalSeconds',
-      message: 'Poll interval must be a number 0 or greater.',
+      message: 'Poll interval must be a number from 0 to 2147483.',
     });
     const err = view.app().querySelector('#err-pollIntervalSeconds') as HTMLElement;
     expect(err.hidden).toBe(false);
-    expect(err.textContent).toContain('0 or greater');
+    expect(err.textContent).toContain('2147483');
     expect(poll.getAttribute('aria-invalid')).toBe('true');
 
     poll.value = '12';

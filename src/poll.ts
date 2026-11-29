@@ -16,6 +16,7 @@ const MIN_CONFIGURED_IDLE_SECONDS = 30;
 /**
  * Milliseconds until the next poll, or undefined when the timer should stay disarmed.
  * A configured value of 0 keeps the adaptive schedule. A negative value does not poll.
+ * Delays above the signed 32-bit limit are capped so setTimeout waits instead of firing in 1 ms.
  */
 export function pollDelayMs(input: {
   configuredSeconds: number;
@@ -32,8 +33,16 @@ export function pollDelayMs(input: {
   if (input.inBurst) {
     return BURST_POLL_MS;
   }
-  if (configured > 0) {
-    return Math.max(MIN_CONFIGURED_IDLE_SECONDS, configured) * 1000;
+  const delay =
+    configured > 0
+      ? Math.max(MIN_CONFIGURED_IDLE_SECONDS, configured) * 1000
+      : IDLE_POLL_MS;
+  return clampTimeoutDelay(delay);
+}
+
+function clampTimeoutDelay(ms: number): number {
+  if (!Number.isFinite(ms) || ms > MAX_TIMEOUT_DELAY_MS) {
+    return MAX_TIMEOUT_DELAY_MS;
   }
-  return IDLE_POLL_MS;
+  return ms;
 }

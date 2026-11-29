@@ -62,7 +62,11 @@ describe('pollDelayMs', () => {
       contributes: {
         configuration: {
           properties: {
-            'cursorPlanUsage.pollIntervalSeconds': { minimum: number; maximum: number };
+            'cursorPlanUsage.pollIntervalSeconds': {
+              minimum: number;
+              maximum: number;
+              description: string;
+            };
           };
         };
       };
@@ -70,5 +74,6 @@ describe('pollDelayMs', () => {
     const prop = pkg.contributes.configuration.properties['cursorPlanUsage.pollIntervalSeconds'];
     expect(prop.minimum).toBe(0);
     expect(prop.maximum).toBe(MAX_POLL_INTERVAL_SECONDS);
+    expect(prop.description).toContain(String(MAX_POLL_INTERVAL_SECONDS));
   });
 });
