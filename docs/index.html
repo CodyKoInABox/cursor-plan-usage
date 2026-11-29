@@ -6,7 +6,7 @@
     <title>Cursor Plan Usage</title>
     <meta
       name="description"
-      content="See how much of your Cursor plan you've used without leaving the editor. Live Cursor Models and Other Models meters, git-aware spend, budget and expiry alerts, and a 14-day usage history."
+      content="See how much of your Cursor plan you've used without leaving the editor. Live Cursor Models and Other Models meters, git-aware spend, budget and expiry alerts, a 14-day usage history, and a settings page."
     />
     <link rel="icon" href="assets/icon.png" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -62,7 +62,9 @@
           <p class="lede">
             Live Cursor Models and Other Models meters in your sidebar and
             status bar, with the same numbers at the end of the cycle. Git-aware
-            windows show what a commit or a branch cost you.
+            windows show what a commit or a branch cost you. The gear opens
+            <a href="#settings">Settings</a> for polling, alerts, the status
+            bar, and debug.
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" href="#install">Install in Cursor</a>
@@ -171,6 +173,28 @@
               </li>
             </ul>
           </article>
+
+          <article class="card card-settings reveal" id="settings">
+            <p class="kicker">In the sidebar</p>
+            <h3>Settings</h3>
+            <ul>
+              <li>
+                Gear at the top right of the sidebar, the gear on the view
+                title, or <strong>Plan Usage: Open Settings</strong>. Back
+                returns to the meters
+              </li>
+              <li>
+                Poll interval, refresh on AI activity, status bar, alerts,
+                thresholds, monthly budget, and debug. Each change saves to
+                your user settings
+              </li>
+              <li>
+                <strong>Set token</strong> and <strong>Clear token</strong> run
+                the session token commands. API base URL stays in Cursor’s
+                Settings editor
+              </li>
+            </ul>
+          </article>
         </div>
 
         <div class="perks reveal" aria-label="Also included">
@@ -203,6 +227,10 @@
               <tr>
                 <td><code>Plan Usage: Refresh</code></td>
                 <td>Force a usage refresh now</td>
+              </tr>
+              <tr>
+                <td><code>Plan Usage: Open Settings</code></td>
+                <td>Open the Settings page in the sidebar</td>
               </tr>
               <tr>
                 <td><code>Plan Usage: Export Usage (CSV)</code></td>
