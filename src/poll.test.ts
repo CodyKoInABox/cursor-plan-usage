@@ -9,6 +9,7 @@ import {
   MIN_REFRESH_GAP_MS,
   pollDelayMs,
 } from './poll';
+import { readSettings } from './settings';
 
 function delay(
   configuredSeconds: number,
@@ -32,10 +33,19 @@ describe('pollDelayMs', () => {
     expect(delay(120, { inBurst: true })).toBe(BURST_POLL_MS);
   });
 
-  it('does not schedule a poll while the window is unfocused or the interval is negative', () => {
+  it('does not schedule a poll while the window is unfocused', () => {
     expect(delay(60, { windowFocused: false })).toBeUndefined();
-    expect(delay(-1)).toBeUndefined();
-    expect(delay(-1, { inBurst: true })).toBeUndefined();
+    expect(delay(-1, { windowFocused: false })).toBeUndefined();
+  });
+
+  it('treats a negative or non-finite interval as the adaptive value the settings page shows', () => {
+    for (const value of [-1, -0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const shown = readSettings({ pollIntervalSeconds: value }).pollIntervalSeconds;
+      expect(shown).toBe(0);
+      expect(delay(value)).toBe(delay(shown));
+      expect(delay(value)).toBe(IDLE_POLL_MS);
+      expect(delay(value, { inBurst: true })).toBe(BURST_POLL_MS);
+    }
   });
 
   it('uses a configured idle interval down to the 12 second refresh gap', () => {
@@ -57,7 +67,6 @@ describe('pollDelayMs', () => {
     expect(delay(MAX_POLL_INTERVAL_SECONDS + 1)).toBe(MAX_TIMEOUT_DELAY_MS);
     expect(delay(2147483.9)).toBe(MAX_TIMEOUT_DELAY_MS);
     expect(delay(Number.MAX_VALUE)).toBe(MAX_TIMEOUT_DELAY_MS);
-    expect(delay(Number.POSITIVE_INFINITY)).toBe(MAX_TIMEOUT_DELAY_MS);
   });
 
   it('declares the same poll interval maximum as package.json', () => {
