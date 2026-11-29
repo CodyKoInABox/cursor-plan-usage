@@ -804,6 +804,11 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     form.addEventListener('change', (event) => {
       commitField(event.target);
     });
+    // blur does not bubble. focusout does, and it still runs when change does not
+    // (a failed save leaves the text in place, so the next blur is not a change).
+    form.addEventListener('focusout', (event) => {
+      commitField(event.target);
+    });
     form.addEventListener('input', (event) => {
       const target = event.target;
       if (!target || !target.getAttribute) return;
