@@ -1,3 +1,9 @@
+/** setTimeout stores the delay in a signed 32-bit int. Larger values fire in 1 ms. */
+export const MAX_TIMEOUT_DELAY_MS = 2_147_483_647;
+
+/** Largest whole-second poll interval whose millisecond delay still fits. */
+export const MAX_POLL_INTERVAL_SECONDS = Math.floor(MAX_TIMEOUT_DELAY_MS / 1000);
+
 /** Fast poll for the two minutes after AI activity. */
 export const BURST_POLL_MS = 30_000;
 

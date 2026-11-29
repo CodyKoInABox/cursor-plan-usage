@@ -1,5 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BURST_POLL_MS, IDLE_POLL_MS, pollDelayMs } from './poll';
+import {
+  BURST_POLL_MS,
+  IDLE_POLL_MS,
+  MAX_POLL_INTERVAL_SECONDS,
+  MAX_TIMEOUT_DELAY_MS,
+  pollDelayMs,
+} from './poll';
 
 function delay(
   configuredSeconds: number,
@@ -38,5 +46,29 @@ describe('pollDelayMs', () => {
     expect(delay(1)).toBe(30_000);
     expect(delay(12.5)).toBe(30_000);
     expect(delay(29)).toBe(30_000);
+  });
+
+  it('caps a delay that does not fit in a signed 32-bit timer', () => {
+    expect(MAX_POLL_INTERVAL_SECONDS * 1000).toBeLessThanOrEqual(MAX_TIMEOUT_DELAY_MS);
+    expect(delay(MAX_POLL_INTERVAL_SECONDS)).toBe(MAX_POLL_INTERVAL_SECONDS * 1000);
+    expect(delay(MAX_POLL_INTERVAL_SECONDS + 1)).toBe(MAX_TIMEOUT_DELAY_MS);
+    expect(delay(2147483.9)).toBe(MAX_TIMEOUT_DELAY_MS);
+    expect(delay(Number.MAX_VALUE)).toBe(MAX_TIMEOUT_DELAY_MS);
+    expect(delay(Number.POSITIVE_INFINITY)).toBe(MAX_TIMEOUT_DELAY_MS);
+  });
+
+  it('declares the same poll interval maximum as package.json', () => {
+    const pkg = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8')) as {
+      contributes: {
+        configuration: {
+          properties: {
+            'cursorPlanUsage.pollIntervalSeconds': { minimum: number; maximum: number };
+          };
+        };
+      };
+    };
+    const prop = pkg.contributes.configuration.properties['cursorPlanUsage.pollIntervalSeconds'];
+    expect(prop.minimum).toBe(0);
+    expect(prop.maximum).toBe(MAX_POLL_INTERVAL_SECONDS);
   });
 });
