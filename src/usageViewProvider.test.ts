@@ -29,6 +29,7 @@ import { UsageViewProvider } from './usageViewProvider';
 function mountProvider() {
   const posted: unknown[] = [];
   let onMessage: (msg: unknown) => Promise<unknown> = async () => undefined;
+  const provider = new UsageViewProvider({ fsPath: '/ext' } as never);
   const view = {
     visible: true,
     webview: {
@@ -47,9 +48,9 @@ function mountProvider() {
     },
     onDidChangeVisibility: () => ({ dispose() {} }),
   };
-  const provider = new UsageViewProvider({ fsPath: '/ext' } as never);
   provider.resolveWebviewView(view as never, {} as never, {} as never);
   return {
+    provider,
     posted,
     send: (msg: unknown) => onMessage(msg),
   };
@@ -99,5 +100,32 @@ describe('clear session token from the settings page', () => {
     expect(view.posted.filter((m) => (m as { type?: string }).type === 'settingError')).toEqual(
       []
     );
+  });
+});
+
+describe('error screen refresh', () => {
+  const error = {
+    kind: 'token-missing' as const,
+    title: 'No Cursor session found',
+    message: 'Sign in to Cursor',
+  };
+
+  it('does not repost an error when the kind and message are unchanged', () => {
+    const view = mountProvider();
+    view.provider.showError(error);
+    view.posted.length = 0;
+
+    view.provider.showError(error);
+
+    expect(view.posted).toEqual([]);
+  });
+
+  it('posts refreshDone so a skipped duplicate can re-enable Refresh', () => {
+    const view = mountProvider();
+    view.posted.length = 0;
+
+    view.provider.refreshSettled();
+
+    expect(view.posted).toEqual([{ type: 'refreshDone' }]);
   });
 });

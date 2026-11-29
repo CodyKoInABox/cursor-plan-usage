@@ -18,6 +18,7 @@ type HostToWebview =
   | { type: 'usageData'; data: UsageSnapshot }
   | { type: 'error'; error: ErrorInfo }
   | { type: 'loading' }
+  | { type: 'refreshDone' }
   | { type: 'openSettings' }
   | { type: 'settingsData'; requestId?: number; settings: PlanUsageSettings }
   | { type: 'settingSaved'; requestId?: number; key: SettingsKey; value: SettingValue }
@@ -144,6 +145,14 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
     // Keep lastSnapshot for optional future "stale data" UI, but lastError wins on replay.
     this.lastError = error;
     this.post({ type: 'error', error });
+  }
+
+  /**
+   * The error screen disables Refresh on click and is not rebuilt when the
+   * same failure is skipped. Tell it the in-flight refresh has settled.
+   */
+  refreshSettled(): void {
+    this.post({ type: 'refreshDone' });
   }
 
   private replayLastState(): void {
