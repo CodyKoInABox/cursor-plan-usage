@@ -113,6 +113,38 @@ describe('fetchUsageSnapshot timeout', () => {
     });
   });
 
+  it('rejects a stalled connection when its abort signal fires', async () => {
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      expect(ms).toBe(USAGE_FETCH_TIMEOUT_MS);
+      return realTimeout(30);
+    });
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          const signal = init.signal;
+          if (!signal) {
+            return;
+          }
+          const fail = () => reject(signal.reason);
+          if (signal.aborted) {
+            fail();
+            return;
+          }
+          signal.addEventListener('abort', fail, { once: true });
+        })
+    );
+
+    const started = Date.now();
+    await expect(fetchUsageSnapshot(auth)).rejects.toMatchObject({
+      name: 'CursorApiError',
+      status: 0,
+      message: 'Cursor did not respond in time. Try Refresh again.',
+    });
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
   it('does not relabel other fetch failures as timeouts', async () => {
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('fetch failed');
