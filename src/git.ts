@@ -70,7 +70,10 @@ function getGitApi(): GitAPI | undefined {
   }
   try {
     if (!ext.isActive) {
-      void ext.activate();
+      void ext.activate().then(
+        () => undefined,
+        () => undefined
+      );
       return undefined;
     }
     return ext.exports.getAPI(1);
@@ -250,8 +253,12 @@ export function watchGitContext(
   let repoListeners: vscode.Disposable[] = [];
   let computing = false;
   let computeAgain = false;
+  let disposed = false;
 
   const emit = (): void => {
+    if (disposed) {
+      return;
+    }
     if (computing) {
       computeAgain = true;
       return;
@@ -260,8 +267,14 @@ export function watchGitContext(
     void (async () => {
       try {
         do {
+          if (disposed) {
+            break;
+          }
           computeAgain = false;
           const ctx = await computeContext(getGitApi());
+          if (disposed) {
+            break;
+          }
           const sig = ctx
             ? [
                 ctx.repoRoot,
@@ -278,7 +291,9 @@ export function watchGitContext(
           }
           lastSig = sig;
           onChange(ctx);
-        } while (computeAgain);
+        } while (computeAgain && !disposed);
+      } catch {
+        // The next git event schedules another read.
       } finally {
         computing = false;
       }
@@ -286,6 +301,9 @@ export function watchGitContext(
   };
 
   const schedule = (): void => {
+    if (disposed) {
+      return;
+    }
     if (timer) {
       clearTimeout(timer);
     }
@@ -296,6 +314,9 @@ export function watchGitContext(
   };
 
   const bindRepos = (): void => {
+    if (disposed) {
+      return;
+    }
     for (const d of repoListeners) {
       d.dispose();
     }
@@ -343,14 +364,21 @@ export function watchGitContext(
 
   const ext = vscode.extensions.getExtension('vscode.git');
   if (ext && !ext.isActive) {
-    void ext.activate().then(() => {
-      bindRepos();
-      schedule();
-    });
+    void ext.activate().then(
+      () => {
+        if (disposed) {
+          return;
+        }
+        bindRepos();
+        schedule();
+      },
+      () => undefined
+    );
   }
 
   return {
     dispose: () => {
+      disposed = true;
       if (timer) {
         clearTimeout(timer);
         timer = undefined;
