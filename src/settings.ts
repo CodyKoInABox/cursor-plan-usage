@@ -333,3 +333,23 @@ export function settingOverrideMessage(inspected: {
   }
   return undefined;
 }
+
+const EVERY_PLAN_USAGE_SECTION = [
+  'cursorPlanUsage',
+  ...SETTINGS_KEYS.map((key) => `cursorPlanUsage.${key}`),
+  'cursorPlanUsage.apiBaseUrl',
+];
+
+/** Temporary stand-in: every cursorPlanUsage change still counts as a usage refresh. */
+export function configurationNeedsUsageRefresh(
+  affects: (section: string) => boolean
+): boolean {
+  return EVERY_PLAN_USAGE_SECTION.some((section) => affects(section));
+}
+
+/** Temporary stand-in: alert edits do not yet recheck the stored snapshot. */
+export function configurationNeedsAlertRecheck(
+  affects: (section: string) => boolean
+): boolean {
+  return affects('cursorPlanUsage.__unimplemented__');
+}
