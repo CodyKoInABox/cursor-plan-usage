@@ -2,7 +2,7 @@
   "name": "cursor-plan-usage",
   "displayName": "Cursor Plan Usage",
   "description": "Dockable sidebar showing Cursor Models and Other Models plan usage percentages.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "CodyKoInABox",
   "license": "GPL-3.0-only",
   "icon": "resources/icon.png",
