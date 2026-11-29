@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0
+
+### Features
+
+- Settings page in the Plan Usage sidebar, opened from the gear in the sidebar, the gear on the view title, or **Plan Usage: Open Settings** (#83, #85)
+
+### Fixes
+
+- Git context watcher stops after dispose and catches activation failures (#87)
+
+### Changes
+
+- License changed to GPL-3.0 (#84)
+
+### Docs
+
+- Landing page covers the settings page (#86)
+
 ## 0.7.0
 
 ### Features
