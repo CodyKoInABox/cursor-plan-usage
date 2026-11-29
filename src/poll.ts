@@ -17,20 +17,28 @@ export const IDLE_POLL_MS = 3 * 60 * 1000;
 const MIN_CONFIGURED_IDLE_SECONDS = MIN_REFRESH_GAP_MS / 1000;
 
 /**
+ * Poll interval the settings page shows and the poller schedules.
+ * Negative and non-finite values are the adaptive default, 0.
+ */
+export function appliedPollIntervalSeconds(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return 0;
+  }
+  return value === 0 ? 0 : value;
+}
+
+/**
  * Milliseconds until the next poll, or undefined when the timer should stay disarmed.
- * A configured value of 0 keeps the adaptive schedule. Any other positive value overrides
- * the idle interval, but not below the refresh gap. A negative value does not poll.
+ * A configured value of 0, and any negative or non-finite value, keeps the adaptive schedule.
+ * Any other positive value overrides the idle interval, but not below the refresh gap.
  * Delays above the signed 32-bit limit are capped so setTimeout waits instead of firing in 1 ms.
  */
 export function pollDelayMs(input: {
-  configuredSeconds: number;
+  configuredSeconds: unknown;
   windowFocused: boolean;
   inBurst: boolean;
 }): number | undefined {
-  const configured = input.configuredSeconds;
-  if (configured < 0) {
-    return undefined;
-  }
+  const configured = appliedPollIntervalSeconds(input.configuredSeconds);
   if (!input.windowFocused) {
     return undefined;
   }
