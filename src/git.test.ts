@@ -404,6 +404,38 @@ describe('watchGitContext', () => {
       });
     });
 
+    it('does not let a classic HEAD name stick ahead of a later ref read', async () => {
+      vi.useFakeTimers();
+      useRepo('/repo-head-then-trunk', 'main');
+      installRefs({});
+
+      const { seen, dispose, bump } = await collect();
+      expect(seen[0]).toMatchObject({
+        branchName: 'main',
+        isDefaultBranch: true,
+      });
+      expect(seen[0]?.thisBranchKey).toBeUndefined();
+
+      installRefs({ remote: { branch: 'trunk', commit: 'fff' } });
+      gitMock.repo.state.HEAD = { name: 'trunk', commit: 'fff' };
+      await bump();
+      expect(seen.at(-1)).toMatchObject({
+        branchName: 'trunk',
+        isDefaultBranch: true,
+      });
+      expect(seen.at(-1)?.thisBranchKey).toBeUndefined();
+
+      gitMock.repo.getRefs = () => Promise.reject(new Error('refs failed'));
+      gitMock.repo.state.HEAD = { name: 'main', commit: 'abc123' };
+      await bump();
+      expect(seen.at(-1)).toMatchObject({
+        branchName: 'main',
+        isDefaultBranch: false,
+        thisBranchKey: '/repo-head-then-trunk@main',
+      });
+      dispose();
+    });
+
     it('treats a classic HEAD name as the default when getRefs is missing', async () => {
       vi.useFakeTimers();
       for (const branch of ['main', 'master', 'develop'] as const) {
