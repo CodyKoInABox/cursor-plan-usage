@@ -73,6 +73,12 @@
         "category": "Plan Usage"
       },
       {
+        "command": "cursorPlanUsage.openSettings",
+        "title": "Plan Usage: Open Settings",
+        "icon": "$(gear)",
+        "category": "Plan Usage"
+      },
+      {
         "command": "cursorPlanUsage.setSessionToken",
         "title": "Plan Usage: Set Session Token",
         "category": "Plan Usage"
@@ -102,6 +108,11 @@
       "view/title": [
         {
           "command": "cursorPlanUsage.refresh",
+          "when": "view == cursorPlanUsage.panel",
+          "group": "navigation"
+        },
+        {
+          "command": "cursorPlanUsage.openSettings",
           "when": "view == cursorPlanUsage.panel",
           "group": "navigation"
         }

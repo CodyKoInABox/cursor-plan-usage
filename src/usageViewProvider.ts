@@ -1,16 +1,26 @@
 import * as vscode from 'vscode';
 import type { ErrorInfo } from './errors';
+import {
+  planSettingsAction,
+  readSettings,
+  sameSettingValue,
+  settingOverrideMessage,
+  SETTINGS_KEYS,
+  type PlanUsageSettings,
+  type SettingsAction,
+  type SettingsKey,
+  type SettingValue,
+} from './settings';
 import type { BurnEstimate, OnDemandUsage, UsageSnapshot } from './types';
 
 type HostToWebview =
   | { type: 'usageData'; data: UsageSnapshot }
   | { type: 'error'; error: ErrorInfo }
-  | { type: 'loading' };
-
-type WebviewToHost =
-  | { type: 'refresh' }
-  | { type: 'ready' }
-  | { type: 'resetUsageSoFar' };
+  | { type: 'loading' }
+  | { type: 'openSettings' }
+  | { type: 'settingsData'; requestId?: number; settings: PlanUsageSettings }
+  | { type: 'settingSaved'; requestId?: number; key: SettingsKey; value: SettingValue }
+  | { type: 'settingError'; requestId?: number; key?: string; message: string };
 
 export class UsageViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewId = 'cursorPlanUsage.panel';
@@ -21,6 +31,9 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
   private refreshHandler?: (opts?: { silent?: boolean }) => Promise<void>;
   private resetUsageSoFarHandler?: () => Promise<void>;
   private visibilityHandler?: (visible: boolean) => void;
+  /** False until the webview script posts ready. Earlier postMessage calls are dropped. */
+  private webviewReady = false;
+  private pendingOpenSettings = false;
 
   constructor(private readonly extensionUri: vscode.Uri) {}
 
@@ -38,6 +51,16 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
     this.visibilityHandler = handler;
   }
 
+  /**
+   * Show Settings in this sidebar. If the script has not posted ready yet,
+   * the open is sent on that message so it is not dropped.
+   */
+  openSettings(): void {
+    this.pendingOpenSettings = true;
+    void vscode.commands.executeCommand(`${UsageViewProvider.viewId}.focus`);
+    this.flushOpenSettings();
+  }
+
   get visible(): boolean {
     return this.view?.visible === true;
   }
@@ -48,6 +71,7 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
     _token: vscode.CancellationToken
   ): void {
     this.view = webviewView;
+    this.webviewReady = false;
 
     webviewView.webview.options = {
       enableScripts: true,
@@ -58,16 +82,28 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
 
     webviewView.webview.html = this.getHtml(webviewView.webview);
 
-    webviewView.webview.onDidReceiveMessage(async (msg: WebviewToHost) => {
-      if (msg.type === 'ready') {
+    webviewView.webview.onDidReceiveMessage(async (msg: unknown) => {
+      const action = planSettingsAction(msg);
+      if (action.type !== 'ignore') {
+        await this.handleSettingsAction(action);
+        return;
+      }
+      if (!msg || typeof msg !== 'object') {
+        return;
+      }
+      const legacy = msg as { type?: unknown };
+      if (legacy.type === 'ready') {
+        this.webviewReady = true;
+        // Settings first, so a following usage replay is cached and not painted.
+        this.flushOpenSettings();
         this.replayLastState();
         return;
       }
-      if (msg.type === 'refresh' && this.refreshHandler) {
+      if (legacy.type === 'refresh' && this.refreshHandler) {
         await this.refreshHandler({ silent: false });
         return;
       }
-      if (msg.type === 'resetUsageSoFar' && this.resetUsageSoFarHandler) {
+      if (legacy.type === 'resetUsageSoFar' && this.resetUsageSoFarHandler) {
         await this.resetUsageSoFarHandler();
       }
     });
@@ -117,6 +153,101 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
     } else {
       this.post({ type: 'loading' });
     }
+  }
+
+  private flushOpenSettings(): void {
+    if (!this.pendingOpenSettings || !this.view || !this.webviewReady) {
+      return;
+    }
+    this.pendingOpenSettings = false;
+    this.post({ type: 'openSettings' });
+  }
+
+  private async handleSettingsAction(
+    action: Exclude<SettingsAction, { type: 'ignore' }>
+  ): Promise<void> {
+    switch (action.type) {
+      case 'read':
+        this.postSettings(action.requestId);
+        return;
+      case 'write':
+        await this.writeSetting(action);
+        return;
+      case 'reject':
+        this.post({
+          type: 'settingError',
+          ...(action.key !== undefined ? { key: action.key } : {}),
+          message: action.message,
+          ...(action.requestId !== undefined ? { requestId: action.requestId } : {}),
+        });
+        return;
+      case 'setSessionToken':
+        await vscode.commands.executeCommand('cursorPlanUsage.setSessionToken');
+        return;
+      case 'clearSessionToken':
+        await vscode.commands.executeCommand('cursorPlanUsage.clearSessionToken');
+        return;
+      default: {
+        const unexpected: never = action;
+        void unexpected;
+      }
+    }
+  }
+
+  private postSettings(requestId: number | undefined): void {
+    const cfg = vscode.workspace.getConfiguration('cursorPlanUsage');
+    const raw: Partial<Record<SettingsKey, unknown>> = {};
+    for (const key of SETTINGS_KEYS) {
+      raw[key] = cfg.get(key);
+    }
+    this.post({
+      type: 'settingsData',
+      settings: readSettings(raw),
+      ...(requestId !== undefined ? { requestId } : {}),
+    });
+  }
+
+  private async writeSetting(
+    action: Extract<SettingsAction, { type: 'write' }>
+  ): Promise<void> {
+    const cfg = vscode.workspace.getConfiguration('cursorPlanUsage');
+    if (sameSettingValue(cfg.get(action.key), action.value)) {
+      this.postSaved(action);
+      return;
+    }
+    const blocked = settingOverrideMessage(cfg.inspect(action.key));
+    if (blocked) {
+      this.post({
+        type: 'settingError',
+        key: action.key,
+        message: blocked,
+        ...(action.requestId !== undefined ? { requestId: action.requestId } : {}),
+      });
+      return;
+    }
+    try {
+      await cfg.update(action.key, action.value, vscode.ConfigurationTarget.Global);
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message ? err.message : 'Could not save this setting.';
+      this.post({
+        type: 'settingError',
+        key: action.key,
+        message,
+        ...(action.requestId !== undefined ? { requestId: action.requestId } : {}),
+      });
+      return;
+    }
+    this.postSaved(action);
+  }
+
+  private postSaved(action: Extract<SettingsAction, { type: 'write' }>): void {
+    this.post({
+      type: 'settingSaved',
+      key: action.key,
+      value: action.value,
+      ...(action.requestId !== undefined ? { requestId: action.requestId } : {}),
+    });
   }
 
   private post(message: HostToWebview): void {

@@ -443,6 +443,10 @@ code {
   --accent: var(--muted);
 }
 
+.card-settings {
+  --accent: var(--cm-deep);
+}
+
 .card .kicker {
   color: var(--accent);
 }

@@ -7,6 +7,16 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
   const app = document.getElementById('app');
 
   let lastData;
+  // Settings replaces the usage DOM. Usage messages keep updating lastData only.
+  let page = 'usage';
+  let lastKind = 'loading';
+  let lastError;
+  let settingsEpoch = 0;
+  let writeSeq = 0;
+  /** Last value posted for a field, so an unchanged blur does not write. */
+  let committed = {};
+  /** In-flight writes, so a late error cannot clobber a newer edit. */
+  let pendingWrites = {};
 
   function esc(s) {
     return String(s)
@@ -350,7 +360,12 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
   }
 
   function renderLoading() {
-    app.innerHTML = '<div class="state state-loading">Loading plan usage…</div>';
+    app.innerHTML =
+      '<div class="page-bar">' +
+      gearButton() +
+      '</div>' +
+      '<div class="state state-loading">Loading plan usage…</div>';
+    bindGear();
   }
 
   /** `info` is an ErrorInfo: { kind, title, message, hint? }. */
@@ -359,6 +374,9 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const detail = esc(info.message || 'Unknown error');
     const hint = info.hint ? `<div class="state-error-hint">${esc(info.hint)}</div>` : '';
     app.innerHTML =
+      '<div class="page-bar">' +
+      gearButton() +
+      '</div>' +
       '<div class="state state-error" data-kind="' + esc(info.kind || 'unknown') + '">' +
       title +
       `<div>${detail}</div>` +
@@ -366,6 +384,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       '</div>' +
       '<div class="actions"><button class="primary" id="btn-refresh" type="button">Refresh</button></div>';
     bindRefresh();
+    bindGear();
   }
 
   function planTitle(name) {
@@ -429,8 +448,9 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const token = renderToken(data.tokenInfo);
 
     app.innerHTML =
-      `<div class="header">` +
-      `<h1>${plan}</h1>` +
+      `<div class="header header-row">` +
+      `<h1 id="page-title">${plan}</h1>` +
+      gearButton() +
       `</div>` +
       `<hr class="divider" />` +
       renderUsageSection(
@@ -464,6 +484,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       renderHistory(data.history);
     bindResetUsageSoFar();
     bindHistory();
+    bindGear();
   }
 
   /** Remembers the History toggle across re-renders (renderUsage rewrites the DOM). */
@@ -559,6 +580,324 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     });
   }
 
+  const GEAR_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +
+    '<path fill="currentColor" fill-rule="evenodd" d="M8 1.2 10 3.2 12.8 3.2 12.8 6 14.8 8 12.8 10 12.8 12.8 10 12.8 8 14.8 6 12.8 3.2 12.8 3.2 10 1.2 8 3.2 6 3.2 3.2 6 3.2ZM8 6a2 2 0 1 0 0 4a2 2 0 1 0 0 -4Z"/>' +
+    '</svg>';
+
+  const SETTING_FIELDS = [
+    {
+      key: 'pollIntervalSeconds',
+      label: 'Poll interval',
+      kind: 'number',
+      desc: 'Idle poll while Cursor is focused, in seconds. 0 = adaptive (30s after AI activity, then 3 min).',
+    },
+    {
+      key: 'refreshOnAiActivity',
+      label: 'Refresh on AI activity',
+      kind: 'bool',
+      desc: "Refresh when Cursor's local AI tracking DB updates.",
+    },
+    {
+      key: 'statusBarMode',
+      label: 'Status bar',
+      kind: 'mode',
+      desc: 'Cycle totals, or a delta for usage so far, since last commit, or this branch.',
+    },
+    {
+      key: 'alerts',
+      label: 'Alerts',
+      kind: 'bool',
+      desc: 'Warn when usage crosses a threshold, and 24h before the session token expires.',
+    },
+    {
+      key: 'alertThresholds',
+      label: 'Alert thresholds',
+      kind: 'text',
+      desc: 'Whole numbers from 1 to 100, separated by commas. Empty turns threshold alerts off.',
+    },
+    {
+      key: 'monthlyBudgetPercent',
+      label: 'Monthly budget',
+      kind: 'number',
+      desc: 'Percent of the plan. Warns once per cycle when the projection passes it. 0 = off.',
+    },
+    {
+      key: 'debug',
+      label: 'Debug',
+      kind: 'bool',
+      desc: 'Write diagnostics to the Plan Usage output channel. Tokens are never logged.',
+    },
+  ];
+
+  const MODE_OPTIONS = [
+    ['absolute', 'Cycle total'],
+    ['usageSoFar', 'Usage so far'],
+    ['sinceLastCommit', 'Since last commit'],
+    ['thisBranch', 'This branch'],
+  ];
+
+  function gearButton() {
+    return (
+      '<button type="button" class="icon-btn" id="btn-settings" title="Settings" aria-label="Settings">' +
+      GEAR_SVG +
+      '</button>'
+    );
+  }
+
+  function bindGear() {
+    const btn = document.getElementById('btn-settings');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      openSettings();
+    });
+  }
+
+  function bindBack() {
+    const btn = document.getElementById('btn-back');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      closeSettings();
+    });
+  }
+
+  function focusPageTitle() {
+    const heading = document.getElementById('page-title');
+    if (heading) heading.focus();
+  }
+
+  function openSettings() {
+    page = 'settings';
+    const requestId = ++settingsEpoch;
+    if (!document.getElementById('settings-form')) {
+      renderSettingsLoading();
+    }
+    vscode.postMessage({ type: 'requestSettings', requestId });
+  }
+
+  function closeSettings() {
+    if (page !== 'settings') return;
+    page = 'usage';
+    settingsEpoch += 1;
+    if (lastKind === 'error' && lastError) renderError(lastError);
+    else if (lastKind === 'usage' && lastData) renderUsage(lastData);
+    else renderLoading();
+    const gear = document.getElementById('btn-settings');
+    if (gear) gear.focus();
+  }
+
+  function renderSettingsLoading() {
+    app.innerHTML =
+      '<div class="header header-row">' +
+      '<h1 id="page-title" tabindex="-1">Settings</h1>' +
+      '<button type="button" class="btn-back" id="btn-back" title="Back to plan usage">Back</button>' +
+      '</div>' +
+      '<p class="subtitle" id="settings-loading">Loading settings…</p>';
+    bindBack();
+    focusPageTitle();
+  }
+
+  function displayValue(settings, field) {
+    const value = settings[field.key];
+    if (field.kind === 'text') {
+      return Array.isArray(value) ? value.map((part) => String(part)).join(', ') : '';
+    }
+    if (field.kind === 'number') {
+      return typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+    }
+    return typeof value === 'string' ? value : '';
+  }
+
+  function fieldHtml(settings, field) {
+    const id = 'set-' + field.key;
+    const descId = 'desc-' + field.key;
+    const errId = 'err-' + field.key;
+    const described = descId + ' ' + errId;
+    const label = esc(field.label);
+    const desc = esc(field.desc);
+    const error =
+      '<p class="setting-error" id="' + errId + '" role="status" hidden></p>';
+    if (field.kind === 'bool') {
+      const checked = settings[field.key] === true ? ' checked' : '';
+      return (
+        '<div class="setting">' +
+        '<div class="setting-check">' +
+        '<input type="checkbox" id="' + id + '" name="' + field.key + '" data-key="' + field.key + '"' +
+        checked +
+        ' aria-describedby="' + described + '">' +
+        '<label for="' + id + '" class="setting-label">' + label + '</label>' +
+        '</div>' +
+        '<p class="subtitle" id="' + descId + '">' + desc + '</p>' +
+        error +
+        '</div>'
+      );
+    }
+    if (field.kind === 'mode') {
+      let options = '';
+      for (const opt of MODE_OPTIONS) {
+        const selected = settings.statusBarMode === opt[0] ? ' selected' : '';
+        options += '<option value="' + opt[0] + '"' + selected + '>' + esc(opt[1]) + '</option>';
+      }
+      return (
+        '<div class="setting">' +
+        '<label for="' + id + '" class="setting-label">' + label + '</label>' +
+        '<select id="' + id + '" name="' + field.key + '" data-key="' + field.key + '" aria-describedby="' + described + '">' +
+        options +
+        '</select>' +
+        '<p class="subtitle" id="' + descId + '">' + desc + '</p>' +
+        error +
+        '</div>'
+      );
+    }
+    const inputMode = field.kind === 'number' ? 'decimal' : 'text';
+    return (
+      '<div class="setting">' +
+      '<label for="' + id + '" class="setting-label">' + label + '</label>' +
+      '<input type="text" id="' + id + '" name="' + field.key + '" data-key="' + field.key + '" value="' +
+      esc(displayValue(settings, field)) +
+      '" inputmode="' + inputMode + '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="' +
+      described +
+      '">' +
+      '<p class="subtitle" id="' + descId + '">' + desc + '</p>' +
+      error +
+      '</div>'
+    );
+  }
+
+  function renderSettings(settings) {
+    pendingWrites = {};
+    const safe = settings && typeof settings === 'object' ? settings : {};
+    let fields = '';
+    for (const field of SETTING_FIELDS) {
+      fields += fieldHtml(safe, field);
+    }
+    app.innerHTML =
+      '<div class="header header-row">' +
+      '<h1 id="page-title" tabindex="-1">Settings</h1>' +
+      '<button type="button" class="btn-back" id="btn-back" title="Back to plan usage">Back</button>' +
+      '</div>' +
+      '<p class="subtitle">Changes save to your user settings.</p>' +
+      '<form id="settings-form" class="settings-form" autocomplete="off" aria-labelledby="page-title">' +
+      fields +
+      '<hr class="divider" />' +
+      '<div class="setting">' +
+      '<span class="setting-label" id="session-token-label">Session token</span>' +
+      '<p class="subtitle" id="desc-token">Optional override in Secret Storage. Otherwise the token comes from Cursor\'s local DB.</p>' +
+      '<div class="actions">' +
+      '<button type="button" id="btn-set-token">Set token</button>' +
+      '<button type="button" id="btn-clear-token">Clear token</button>' +
+      '</div>' +
+      '</div>' +
+      '</form>';
+    bindSettingsForm();
+    focusPageTitle();
+  }
+
+  function bindSettingsForm() {
+    const form = document.getElementById('settings-form');
+    if (!form) return;
+    for (const el of form.querySelectorAll('[data-key]')) {
+      committed[el.getAttribute('data-key')] = JSON.stringify(
+        el.type === 'checkbox' ? el.checked : el.value
+      );
+    }
+    form.addEventListener('change', (event) => {
+      commitField(event.target);
+    });
+    form.addEventListener('input', (event) => {
+      const target = event.target;
+      if (!target || !target.getAttribute) return;
+      clearFieldError(target.getAttribute('data-key'));
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      commitField(document.activeElement);
+    });
+    const setToken = document.getElementById('btn-set-token');
+    const clearToken = document.getElementById('btn-clear-token');
+    if (setToken) {
+      setToken.addEventListener('click', () => {
+        vscode.postMessage({ type: 'setSessionToken' });
+      });
+    }
+    if (clearToken) {
+      clearToken.addEventListener('click', () => {
+        vscode.postMessage({ type: 'clearSessionToken' });
+      });
+    }
+    bindBack();
+  }
+
+  function commitField(el) {
+    if (!el || !el.getAttribute) return;
+    const key = el.getAttribute('data-key');
+    if (!key) return;
+    const value = el.type === 'checkbox' ? el.checked : el.value;
+    const sig = JSON.stringify(value);
+    if (committed[key] === sig) return;
+    const prev = committed[key];
+    committed[key] = sig;
+    const requestId = ++writeSeq;
+    pendingWrites[key] = { requestId, prev };
+    vscode.postMessage({ type: 'updateSetting', requestId, key, value });
+  }
+
+  function clearFieldError(key) {
+    if (!key) return;
+    const el = document.getElementById('set-' + key);
+    const err = document.getElementById('err-' + key);
+    if (el) el.removeAttribute('aria-invalid');
+    if (err) {
+      err.textContent = '';
+      err.hidden = true;
+    }
+  }
+
+  function canonicalInput(key, value, el) {
+    if (el.type === 'checkbox') return value === true;
+    if (key === 'alertThresholds' && Array.isArray(value)) return value.join(', ');
+    return value == null ? '' : String(value);
+  }
+
+  function onSettingSaved(msg) {
+    if (page !== 'settings' || !msg || typeof msg.key !== 'string') return;
+    const pending = pendingWrites[msg.key];
+    if (!pending || msg.requestId !== pending.requestId) return;
+    const el = document.getElementById('set-' + msg.key);
+    delete pendingWrites[msg.key];
+    clearFieldError(msg.key);
+    if (!el) return;
+    const current = el.type === 'checkbox' ? el.checked : el.value;
+    if (JSON.stringify(current) !== committed[msg.key]) return;
+    const next = canonicalInput(msg.key, msg.value, el);
+    if (el.type === 'checkbox') el.checked = next;
+    else el.value = next;
+    committed[msg.key] = JSON.stringify(el.type === 'checkbox' ? el.checked : el.value);
+  }
+
+  function onSettingError(msg) {
+    if (page !== 'settings' || !msg) return;
+    const key = typeof msg.key === 'string' ? msg.key : '';
+    const pending = key ? pendingWrites[key] : undefined;
+    if (pending && msg.requestId !== pending.requestId) return;
+    if (!pending && typeof msg.requestId === 'number') return;
+    if (pending) {
+      committed[key] = pending.prev;
+      delete pendingWrites[key];
+    }
+    if (!key) return;
+    const el = document.getElementById('set-' + key);
+    const err = document.getElementById('err-' + key);
+    if (el) el.setAttribute('aria-invalid', 'true');
+    if (err) {
+      err.textContent =
+        typeof msg.message === 'string' && msg.message
+          ? msg.message
+          : 'Could not save this setting.';
+      err.hidden = false;
+    }
+  }
+
   /** Keeps the "Last refreshed" age and the reset countdown honest between refreshes. */
   setInterval(() => {
     const refreshed = document.getElementById('refreshed-value');
@@ -575,14 +914,28 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const msg = event.data;
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'loading') {
-      renderLoading();
+      lastKind = 'loading';
+      if (page !== 'settings') renderLoading();
     } else if (msg.type === 'error') {
-      renderError(msg.error || { message: 'Unknown error' });
+      lastKind = 'error';
+      lastError = msg.error || { message: 'Unknown error' };
+      if (page !== 'settings') renderError(lastError);
     } else if (msg.type === 'usageData') {
+      lastKind = 'usage';
       lastData = msg.data || {};
-      renderUsage(lastData);
+      if (page !== 'settings') renderUsage(lastData);
+    } else if (msg.type === 'openSettings') {
+      openSettings();
+    } else if (msg.type === 'settingsData') {
+      if (page !== 'settings' || msg.requestId !== settingsEpoch) return;
+      renderSettings(msg.settings || {});
+    } else if (msg.type === 'settingSaved') {
+      onSettingSaved(msg);
+    } else if (msg.type === 'settingError') {
+      onSettingError(msg);
     }
   });
 
+  renderLoading();
   vscode.postMessage({ type: 'ready' });
 })();
