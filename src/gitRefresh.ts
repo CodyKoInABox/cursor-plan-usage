@@ -20,11 +20,28 @@ export type GitUsageRefreshPlan =
 
 /**
  * Decide whether a git-context change needs its own usage fetch.
- * The real policy lands with the startup double-fetch fix; this stub
- * preserves today's always-fetch behavior so the tests can name the gap.
+ *
+ * Activation already refreshes, and the git watcher's first event lands
+ * while that request is in flight or just before it starts. Keys set before
+ * the snapshot is recorded are stored on that sample, so a second forced
+ * fetch only duplicates the dashboard call. A follow-up is required when
+ * the snapshot was recorded before the key existed and the baseline is
+ * still waiting on a sample. Later git changes, once startup is over and
+ * nothing is in flight, still fetch.
  */
 export function planGitUsageRefresh(input: GitUsageRefreshInput): GitUsageRefreshPlan {
-  void input;
+  if (input.refreshing) {
+    return {
+      action: 'defer',
+      followUp: input.inFlightSnapshotRecorded && input.baselineNeedsSample,
+    };
+  }
+  if (input.startup && !input.initialRefreshStarted) {
+    return { action: 'skip' };
+  }
+  if (input.startup && input.hasSample && !input.baselineNeedsSample) {
+    return { action: 'skip' };
+  }
   return { action: 'fetch' };
 }
 
@@ -36,6 +53,8 @@ export function shouldRetryDeferredGitRefresh(input: {
   followUp: boolean;
   snapshotRecorded: boolean;
 }): boolean {
-  void input;
-  return false;
+  if (!input.snapshotRecorded) {
+    return true;
+  }
+  return input.followUp;
 }
