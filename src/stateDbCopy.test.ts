@@ -1,5 +1,4 @@
-import { closeSync, mkdtempSync, openSync, rmSync, writeSync } from 'fs';
-import * as fs from 'fs';
+import { closeSync, mkdtempSync, openSync, rmSync, truncateSync, writeSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +14,7 @@ vi.mock('fs', async (importOriginal) => {
   return { ...actual, copyFileSync };
 });
 
-import { readAuthFromStateDb } from './stateDb';
+import { MAX_STATE_DB_COPY_BYTES, readAuthFromStateDb } from './stateDb';
 
 const dirs: string[] = [];
 
@@ -67,5 +66,54 @@ describe('WAL state database copy', () => {
       source: 'db',
     });
     expect(copyFileSync).not.toHaveBeenCalled();
+  });
+
+  it('reads a multi-gigabyte WAL database without copying it', () => {
+    const dbPath = walStateDb('large-wal-token');
+    truncateSync(dbPath, 2 * 1024 ** 3 + 4096);
+    const started = Date.now();
+    expect(readAuthFromStateDb(dbPath)?.accessToken).toBe('large-wal-token');
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(copyFileSync).not.toHaveBeenCalled();
+  });
+
+  it('does not copy a WAL database above the size cap when it cannot be parsed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cursor-plan-usage-'));
+    dirs.push(dir);
+    const dbPath = join(dir, 'state.vscdb');
+    const header = Buffer.alloc(100);
+    header.write('SQLite format 3\0');
+    header.writeUInt16BE(4096, 16);
+    header[18] = 2;
+    header[19] = 2;
+    const fd = openSync(dbPath, 'w');
+    try {
+      writeSync(fd, header);
+    } finally {
+      closeSync(fd);
+    }
+    truncateSync(dbPath, MAX_STATE_DB_COPY_BYTES + 4096);
+    expect(() => readAuthFromStateDb(dbPath)).toThrow(/Set Session Token/);
+    expect(copyFileSync).not.toHaveBeenCalled();
+  });
+
+  it('still copies a small WAL file when the pages cannot be parsed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cursor-plan-usage-'));
+    dirs.push(dir);
+    const dbPath = join(dir, 'state.vscdb');
+    const header = Buffer.alloc(100);
+    header.write('SQLite format 3\0');
+    header.writeUInt16BE(4096, 16);
+    header[18] = 2;
+    header[19] = 2;
+    const fd = openSync(dbPath, 'w');
+    try {
+      writeSync(fd, header);
+    } finally {
+      closeSync(fd);
+    }
+    truncateSync(dbPath, 4096);
+    expect(() => readAuthFromStateDb(dbPath)).toThrow();
+    expect(copyFileSync).toHaveBeenCalledTimes(1);
   });
 });
