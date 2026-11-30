@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_POLL_INTERVAL_SECONDS } from './poll';
 import {
   planSettingsAction,
   readSettings,
@@ -105,13 +106,42 @@ describe('planSettingsAction', () => {
     ).toEqual({
       type: 'reject',
       key: 'pollIntervalSeconds',
-      message: 'Poll interval must be a number 0 or greater.',
+      message: `Poll interval must be a number from 0 to ${MAX_POLL_INTERVAL_SECONDS}.`,
     });
     expect(
       planSettingsAction({ type: 'updateSetting', key: 'pollIntervalSeconds', value: '' })
     ).toMatchObject({ type: 'reject', key: 'pollIntervalSeconds' });
     expect(
       planSettingsAction({ type: 'updateSetting', key: 'pollIntervalSeconds', value: '1e2' })
+    ).toMatchObject({ type: 'reject', key: 'pollIntervalSeconds' });
+    expect(
+      planSettingsAction({
+        type: 'updateSetting',
+        key: 'pollIntervalSeconds',
+        value: MAX_POLL_INTERVAL_SECONDS,
+      })
+    ).toEqual({
+      type: 'write',
+      key: 'pollIntervalSeconds',
+      value: MAX_POLL_INTERVAL_SECONDS,
+    });
+    expect(
+      planSettingsAction({
+        type: 'updateSetting',
+        key: 'pollIntervalSeconds',
+        value: MAX_POLL_INTERVAL_SECONDS + 1,
+      })
+    ).toEqual({
+      type: 'reject',
+      key: 'pollIntervalSeconds',
+      message: `Poll interval must be a number from 0 to ${MAX_POLL_INTERVAL_SECONDS}.`,
+    });
+    expect(
+      planSettingsAction({
+        type: 'updateSetting',
+        key: 'pollIntervalSeconds',
+        value: Number.MAX_VALUE,
+      })
     ).toMatchObject({ type: 'reject', key: 'pollIntervalSeconds' });
     expect(
       planSettingsAction({ type: 'updateSetting', key: 'monthlyBudgetPercent', value: 1001 })

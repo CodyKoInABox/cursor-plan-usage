@@ -590,7 +590,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       key: 'pollIntervalSeconds',
       label: 'Poll interval',
       kind: 'number',
-      desc: 'Idle poll while Cursor is focused, in seconds. 0 = adaptive (30s after AI activity, then 3 min).',
+      desc: 'Idle poll while Cursor is focused, in seconds. 0 = adaptive (30s after AI activity, then 3 min). Maximum 2147483.',
     },
     {
       key: 'refreshOnAiActivity',

@@ -47,6 +47,7 @@ import {
   recentDebugLines,
   showDebugChannel,
 } from './log';
+import { pollDelayMs } from './poll';
 import { probeDays, summarizeAggregation } from './usageProbe';
 import { buildDiagnostics } from './diagnostics';
 import { toUsageCsv } from './exportCsv';
@@ -77,8 +78,6 @@ const STALE_ON_FOCUS_MS = 15_000;
 const ACTIVITY_DEBOUNCE_MS = 3_000;
 /** After AI activity, poll fast for this long. */
 const BURST_WINDOW_MS = 2 * 60 * 1000;
-const BURST_POLL_MS = 30_000;
-const IDLE_POLL_MS = 3 * 60 * 1000;
 /** globalState key: which alert thresholds already fired this billing cycle. */
 const ALERT_STATE_KEY = 'cursorPlanUsage.alertState';
 /** globalState key: the token expiry (epoch ms) we already warned about. */
@@ -438,27 +437,15 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const armPoll = (): void => {
     clearPoll();
-    const configured = vscode.workspace
-      .getConfiguration('cursorPlanUsage')
-      .get<number>('pollIntervalSeconds', 0);
-    // 0 = adaptive defaults; >0 overrides idle interval.
-    if (configured < 0) {
+    const delay = pollDelayMs({
+      configuredSeconds: vscode.workspace
+        .getConfiguration('cursorPlanUsage')
+        .get<number>('pollIntervalSeconds', 0),
+      windowFocused,
+      inBurst: Date.now() - lastActivityAt < BURST_WINDOW_MS,
+    });
+    if (delay === undefined) {
       return;
-    }
-
-    if (!windowFocused) {
-      return;
-    }
-
-    const now = Date.now();
-    const inBurst = now - lastActivityAt < BURST_WINDOW_MS;
-    let delay: number;
-    if (inBurst) {
-      delay = BURST_POLL_MS;
-    } else if (configured > 0) {
-      delay = Math.max(30, configured) * 1000;
-    } else {
-      delay = IDLE_POLL_MS;
     }
 
     pollTimer = setTimeout(() => {
