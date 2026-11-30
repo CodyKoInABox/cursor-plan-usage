@@ -114,6 +114,8 @@ function shortBranchName(refName: string): string {
 /**
  * Resolve the repo default branch short name.
  * Prefer remote HEAD (origin/HEAD → main); else local main/master/develop.
+ * Returns undefined when nothing was found. That miss is not cached, so a
+ * later git event can retry instead of pinning "main" for the session.
  */
 async function resolveDefaultBranch(repo: Repository): Promise<string | undefined> {
   const root = repo.rootUri.fsPath;
@@ -163,18 +165,18 @@ async function resolveDefaultBranch(repo: Repository): Promise<string | undefine
         }
       }
     } catch {
-      // fall through
+      // Leave the miss uncached so the next git event can retry.
     }
   }
 
   if (!resolved) {
-    // Sync fallback when getRefs unavailable: HEAD name if classic default.
+    // Checked-out main/master/develop hides "This branch" for this read only.
+    // Leaving it uncached lets a later getRefs call replace it (for example trunk).
     const head = repo.state.HEAD?.name;
     if (head && (FALLBACK_DEFAULTS as readonly string[]).includes(head)) {
-      resolved = head;
-    } else {
-      resolved = 'main';
+      return head;
     }
+    return undefined;
   }
 
   defaultBranchCache.set(root, resolved);
@@ -188,14 +190,11 @@ function isDefaultBranchName(
   if (!branchName) {
     return true; // detached → treat as "not a feature branch"
   }
-  if (defaultName && branchName === defaultName) {
+  if (!defaultName) {
+    // Unsure: hide "This branch" rather than call the checkout a feature branch.
     return true;
   }
-  // Last-resort: classic names when detection failed oddly
-  if (!defaultName && (branchName === 'main' || branchName === 'master')) {
-    return true;
-  }
-  return false;
+  return branchName === defaultName;
 }
 
 async function computeContext(
