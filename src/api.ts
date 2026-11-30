@@ -122,8 +122,52 @@ function pickPercent(...values: Array<number | undefined>): number {
 }
 
 /**
- * Fetch current-period usage + plan info and map to UI snapshot.
- * Endpoints are unofficial Connect-RPC dashboard APIs and may change.
+ * How long a cached plan name is reused. The sidebar and status bar read
+ * `planName` on every refresh; GetPlanInfo runs again on a membership
+ * change and after this age, not on every poll.
+ */
+export const PLAN_INFO_MAX_AGE_MS = 60 * 60 * 1000;
+
+interface CachedPlanName {
+  /** Trimmed GetPlanInfo name, or undefined when that fetch failed or was blank. */
+  planName?: string;
+  fetchedAt: number;
+}
+
+const planNameByMembership = new Map<string, CachedPlanName>();
+let planNameCacheToken: string | undefined;
+
+/** Drop cached plan names. */
+export function clearPlanNameCache(): void {
+  planNameByMembership.clear();
+  planNameCacheToken = undefined;
+}
+
+function membershipKey(membership?: string): string {
+  return membership?.trim().toLowerCase() ?? '';
+}
+
+function notePlanCacheToken(accessToken: string): void {
+  if (planNameCacheToken === accessToken) {
+    return;
+  }
+  planNameByMembership.clear();
+  planNameCacheToken = accessToken;
+}
+
+function freshPlanName(key: string, now: number): CachedPlanName | undefined {
+  const entry = planNameByMembership.get(key);
+  if (!entry || now - entry.fetchedAt >= PLAN_INFO_MAX_AGE_MS) {
+    return undefined;
+  }
+  return entry;
+}
+
+/**
+ * Fetch current-period usage and map it to a UI snapshot.
+ * Plan name comes from GetPlanInfo, cached by membership type so a refresh
+ * does not wait on it when the name is already known. Endpoints are
+ * unofficial Connect-RPC dashboard APIs and may change.
  */
 export async function fetchUsageSnapshot(auth: AuthResult): Promise<UsageSnapshot> {
   const usage = await postJson<unknown>(
@@ -133,23 +177,35 @@ export async function fetchUsageSnapshot(auth: AuthResult): Promise<UsageSnapsho
   );
   assertUsageShape(usage);
 
+  const membership = usage.membershipType ?? auth.membershipType;
+  notePlanCacheToken(auth.accessToken);
+  const key = membershipKey(membership);
+  const now = Date.now();
+  const cached = freshPlanName(key, now);
+
   let planName: string | undefined;
-  try {
-    const plan = await postJson<PlanInfoResponse>(
-      '/aiserver.v1.DashboardService/GetPlanInfo',
-      auth.accessToken,
-      {}
-    );
-    planName = plan.planInfo?.planName;
-  } catch {
-    // GetPlanInfo is best-effort; membership type / defaults still work
+  if (cached) {
+    planName = cached.planName;
+    debugLog('GetPlanInfo cached; skipping');
+  } else {
+    try {
+      const plan = await postJson<PlanInfoResponse>(
+        '/aiserver.v1.DashboardService/GetPlanInfo',
+        auth.accessToken,
+        {}
+      );
+      const fetched = plan.planInfo?.planName?.trim();
+      planName = fetched || undefined;
+    } catch {
+      // GetPlanInfo is best-effort; membership type / defaults still work.
+      // Keep a previous name if this refresh of a stale entry failed.
+      planName = planNameByMembership.get(key)?.planName;
+    }
+    planNameByMembership.set(key, { planName, fetchedAt: now });
   }
 
-  const membership =
-    usage.membershipType ?? auth.membershipType;
   const displayPlan =
-    planName?.trim() ||
-    (membership ? titleCasePlan(membership) : 'Pro');
+    planName || (membership ? titleCasePlan(membership) : 'Pro');
 
   const plan = usage.planUsage;
   const includedSpend =
