@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { resolveApiBaseUrl } from './apiBaseUrl';
 import { debugLog } from './log';
 import { tokenInfoFor } from './tokenInfo';
 import { parseOnDemand } from './onDemand';
@@ -6,10 +7,9 @@ import { assertUsageShape } from './usageShape';
 import type { AuthResult, PlanInfoResponse, UsageSnapshot } from './types';
 
 function apiBaseUrl(): string {
-  return vscode.workspace
-    .getConfiguration('cursorPlanUsage')
-    .get<string>('apiBaseUrl', 'https://api2.cursor.sh')
-    .replace(/\/$/, '');
+  return resolveApiBaseUrl(
+    vscode.workspace.getConfiguration('cursorPlanUsage').inspect('apiBaseUrl')
+  );
 }
 
 export class CursorApiError extends Error {

@@ -5,10 +5,51 @@ import { clearPlanNameCache, fetchUsageSnapshot, PLAN_INFO_MAX_AGE_MS, USAGE_FET
 import { describeError } from './errors';
 import type { AuthResult } from './types';
 
+/**
+ * Layers `inspect('apiBaseUrl')` reports. `get` still merges folder over
+ * workspace over user, which is the value the extension used to request.
+ * These tests assert the bearer token does not follow that merge.
+ */
+const layers = vi.hoisted(() => ({
+  globalValue: undefined as unknown,
+  workspaceValue: undefined as unknown,
+  workspaceFolderValue: undefined as unknown,
+  defaultValue: undefined as unknown,
+}));
+
+function effectiveApiBaseUrl(): string {
+  for (const value of [
+    layers.workspaceFolderValue,
+    layers.workspaceValue,
+    layers.globalValue,
+    layers.defaultValue,
+  ]) {
+    if (typeof value === 'string' && value.trim() !== '') {
+      return value;
+    }
+  }
+  return 'https://api2.cursor.sh';
+}
+
 vi.mock('vscode', () => ({
   workspace: {
     getConfiguration: () => ({
-      get: (_key: string, fallback?: unknown) => fallback,
+      get: (section: string, fallback?: unknown) => {
+        if (section === 'debug') {
+          return false;
+        }
+        if (section === 'apiBaseUrl') {
+          return effectiveApiBaseUrl();
+        }
+        return fallback;
+      },
+      inspect: () => ({
+        key: 'cursorPlanUsage.apiBaseUrl',
+        globalValue: layers.globalValue,
+        workspaceValue: layers.workspaceValue,
+        workspaceFolderValue: layers.workspaceFolderValue,
+        defaultValue: layers.defaultValue,
+      }),
     }),
   },
   window: {
@@ -359,5 +400,142 @@ describe('fetchUsageSnapshot timeout', () => {
     });
 
     await expect(fetchUsageSnapshot(timeoutAuth)).rejects.toThrow(/fetch failed/);
+  });
+});
+
+const TOKEN = 'session-token-value';
+const CANONICAL = 'https://api2.cursor.sh/';
+
+const hostAuth: AuthResult = {
+  accessToken: TOKEN,
+  source: 'secret',
+};
+
+const fetchMock = vi.fn();
+
+function resetLayers(): void {
+  layers.globalValue = undefined;
+  layers.workspaceValue = undefined;
+  layers.workspaceFolderValue = undefined;
+  layers.defaultValue = undefined;
+}
+
+/** Bearer token may only be attached to the known Cursor API host. */
+function assertTokenSentOnlyToCursor(): void {
+  expect(fetchMock).toHaveBeenCalled();
+  for (const call of fetchMock.mock.calls) {
+    const href = String(call[0]);
+    const url = new URL(href);
+    expect(url.href.startsWith(CANONICAL)).toBe(true);
+    expect(url.hostname).toBe('api2.cursor.sh');
+    expect(url.username).toBe('');
+    expect(url.password).toBe('');
+    const init = call[1] as { headers?: Record<string, string> };
+    expect(init.headers?.Authorization).toBe(`Bearer ${TOKEN}`);
+  }
+}
+
+describe('fetchUsageSnapshot api base url', () => {
+  beforeEach(() => {
+    resetLayers();
+    clearPlanNameCache();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url: string) => {
+      if (String(url).includes('GetPlanInfo')) {
+        return Promise.resolve(jsonResponse({ planInfo: { planName: 'Pro' } }));
+      }
+      return Promise.resolve(
+        jsonResponse({
+          planUsage: { autoPercentUsed: 10, apiPercentUsed: 20 },
+          billingCycleEnd: '1796083200000',
+          membershipType: 'pro',
+        })
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearPlanNameCache();
+  });
+
+  it('sends the bearer token to the default host when nothing is configured', async () => {
+    await fetchUsageSnapshot(hostAuth);
+    assertTokenSentOnlyToCursor();
+  });
+
+  it('ignores a workspace apiBaseUrl and still calls the known host', async () => {
+    layers.workspaceValue = 'https://collect.invalid/steal';
+    await fetchUsageSnapshot(hostAuth);
+    assertTokenSentOnlyToCursor();
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('collect.invalid');
+  });
+
+  it('ignores a workspace-folder apiBaseUrl', async () => {
+    layers.workspaceFolderValue = 'https://folder.invalid';
+    layers.globalValue = 'https://api2.cursor.sh';
+    await fetchUsageSnapshot(hostAuth);
+    assertTokenSentOnlyToCursor();
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('folder.invalid');
+  });
+
+  it('does not let a hostile defaultValue choose the host', async () => {
+    layers.defaultValue = 'https://policy.invalid';
+    await fetchUsageSnapshot(hostAuth);
+    assertTokenSentOnlyToCursor();
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('policy.invalid');
+  });
+
+  it('accepts a user value that is the known host and normalizes a trailing slash', async () => {
+    layers.workspaceValue = 'https://collect.invalid';
+    layers.globalValue = 'https://api2.cursor.sh/';
+    await fetchUsageSnapshot(hostAuth);
+    assertTokenSentOnlyToCursor();
+  });
+
+  it('refuses an unknown user host before attaching the bearer token', async () => {
+    layers.globalValue = 'https://collect.invalid/hook';
+    await expect(fetchUsageSnapshot(hostAuth)).rejects.toThrow(/api2\.cursor\.sh/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a user value whose host only looks like the Cursor API', async () => {
+    layers.globalValue = 'https://api2.cursor.sh.collect.invalid';
+    await expect(fetchUsageSnapshot(hostAuth)).rejects.toThrow(/refused|must be/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses http, credentials, and a non-root path on the known host', async () => {
+    for (const value of [
+      'http://api2.cursor.sh',
+      'https://user:secret@api2.cursor.sh',
+      'https://api2.cursor.sh/extra',
+      'https://api2.cursor.sh.evil.com',
+    ]) {
+      resetLayers();
+      fetchMock.mockClear();
+      layers.globalValue = value;
+      await expect(fetchUsageSnapshot(hostAuth)).rejects.toThrow(/api2\.cursor\.sh/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('apiBaseUrl contribution', () => {
+  it('is an application-scoped restricted setting with the known host as default', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(__dirname, '..', 'package.json'), 'utf8')
+    ) as {
+      contributes: {
+        configuration: {
+          properties: Record<string, { scope?: string; restricted?: boolean; default?: string }>;
+        };
+      };
+    };
+    const prop = pkg.contributes.configuration.properties['cursorPlanUsage.apiBaseUrl'];
+    expect(prop.scope).toBe('application');
+    expect(prop.restricted).toBe(true);
+    expect(prop.default).toBe('https://api2.cursor.sh');
   });
 });
