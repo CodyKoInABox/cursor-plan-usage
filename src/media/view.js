@@ -1,5 +1,5 @@
 import { fmtResetCountdown, parseCycleEndMs } from '../billing';
-import { onDemandView } from '../onDemand';
+import { fmtUsd, onDemandView } from '../onDemand';
 import { cycleProgressPct, projectCyclePct } from '../projection';
 
 (function () {
@@ -394,6 +394,12 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     return `${withPlan} usage`;
   }
 
+  function renderIncludedSpend(spent, limit) {
+    if (typeof spent !== 'number' || !Number.isFinite(spent)) return '';
+    if (typeof limit !== 'number' || !Number.isFinite(limit)) return '';
+    return `<p class="plan-included">${esc(`${fmtUsd(spent)} / ${fmtUsd(limit)} included`)}</p>`;
+  }
+
   function renderUsage(data) {
     const auto = clampPct(data.autoPercentUsed);
     const api = clampPct(data.apiPercentUsed);
@@ -446,10 +452,17 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
         : '';
 
     const token = renderToken(data.tokenInfo);
+    const included = renderIncludedSpend(
+      data.includedSpendCents,
+      data.includedLimitCents
+    );
+    const heading = included
+      ? `<div class="header-main"><h1 id="page-title">${plan}</h1>${included}</div>`
+      : `<h1 id="page-title">${plan}</h1>`;
 
     app.innerHTML =
       `<div class="header header-row">` +
-      `<h1 id="page-title">${plan}</h1>` +
+      heading +
       gearButton() +
       `</div>` +
       `<hr class="divider" />` +
