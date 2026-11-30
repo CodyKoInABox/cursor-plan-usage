@@ -51,13 +51,14 @@ import { MIN_REFRESH_GAP_MS, pollDelayMs } from './poll';
 import {
   configurationNeedsAlertRecheck,
   configurationNeedsUsageRefresh,
+  type StatusBarMode,
 } from './settings';
 import { probeDays, summarizeAggregation } from './usageProbe';
 import { buildDiagnostics } from './diagnostics';
 import { toUsageCsv } from './exportCsv';
 import { type GitContext, watchGitContext } from './git';
+import { planGitUsageRefresh, shouldRetryDeferredGitRefresh } from './gitRefresh';
 import { statusBarModel } from './statusBar';
-import type { StatusBarMode } from './settings';
 import { UsageViewProvider } from './usageViewProvider';
 import type { UsageSnapshot } from './types';
 import {
@@ -93,6 +94,14 @@ type RefreshReason = 'manual' | 'poll' | 'focus' | 'activity' | 'config' | 'git'
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshing = false;
+/** True after the in-flight refresh has recorded its usage sample. */
+let refreshSnapshotRecorded = false;
+/** A git event deferred to the in-flight refresh instead of starting its own. */
+let deferredGitRefresh = false;
+/** That deferred event still needs a sample the in-flight snapshot missed. */
+let deferredGitFollowUp = false;
+/** True once activation has started its own usage refresh. */
+let initialRefreshStarted = false;
 let pending: { silent: boolean; force: boolean } | undefined;
 let lastRefreshAt = 0;
 let lastSuccessAt = 0;
@@ -278,11 +287,15 @@ export function activate(context: vscode.ExtensionContext): void {
   ): Promise<boolean> => {
     lastErrorKind = undefined;
     await recordHistory(snapshot);
-    const stamped = stampGit(snapshot);
-    lastSnapshot = stamped;
+    // Keep the sample even if a later await throws. Git keys can also arrive
+    // during those awaits, so the snapshot we show is recomputed afterwards.
+    const recorded = stampGit(windowTracker.overlayWindows(snapshot));
+    lastSnapshot = recorded;
     await persistWindowsIfNeeded();
-    await checkAlerts(stamped);
-    await checkTokenExpiry(stamped);
+    await checkAlerts(recorded);
+    await checkTokenExpiry(recorded);
+    const stamped = stampGit(windowTracker.overlayWindows(snapshot));
+    lastSnapshot = stamped;
     return provider.showUsage(stamped, opts);
   };
 
@@ -316,6 +329,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
     refreshing = true;
     pending = undefined;
+    refreshSnapshotRecorded = false;
+    deferredGitRefresh = false;
+    deferredGitFollowUp = false;
     lastRefreshAt = now;
     const startedAt = Date.now();
     debugLog(`refresh start (silent=${opts.silent}, force=${opts.force})`);
@@ -327,7 +343,7 @@ export function activate(context: vscode.ExtensionContext): void {
       let auth = await resolveAuth(context);
       try {
         const raw = await fetchUsageSnapshot(auth);
-        const snapshot = windowTracker.attachWindows(raw);
+        const snapshot = recordRefreshedSnapshot(raw);
         lastSuccessAt = Date.now();
         debugLog(`refresh ok in ${lastSuccessAt - startedAt}ms`);
         await applySnapshot(snapshot, { force: !opts.silent });
@@ -340,7 +356,7 @@ export function activate(context: vscode.ExtensionContext): void {
           clearAuthCache();
           auth = await resolveAuth(context, { force: true });
           const raw = await fetchUsageSnapshot(auth);
-          const snapshot = windowTracker.attachWindows(raw);
+          const snapshot = recordRefreshedSnapshot(raw);
           lastSuccessAt = Date.now();
           await applySnapshot(snapshot, { force: true });
           updateStatusBar(statusBar, lastSnapshot ?? snapshot);
@@ -360,16 +376,33 @@ export function activate(context: vscode.ExtensionContext): void {
         statusBar.tooltip = info.message;
       }
     } finally {
+      const retryDeferredGit =
+        deferredGitRefresh &&
+        shouldRetryDeferredGitRefresh({
+          followUp: deferredGitFollowUp,
+          snapshotRecorded: refreshSnapshotRecorded,
+        });
       refreshing = false;
+      refreshSnapshotRecorded = false;
+      deferredGitRefresh = false;
+      deferredGitFollowUp = false;
       if (pending) {
         const p = pending;
         pending = undefined;
         void runRefresh(p);
+      } else if (retryDeferredGit) {
+        void runRefresh({ silent: true, force: true });
       } else {
         provider.refreshSettled();
         armPoll();
       }
     }
+  };
+
+  const recordRefreshedSnapshot = (raw: UsageSnapshot): UsageSnapshot => {
+    const snapshot = windowTracker.attachWindows(raw);
+    refreshSnapshotRecorded = true;
+    return snapshot;
   };
 
   const resetUsageSoFar = async (): Promise<void> => {
@@ -459,6 +492,39 @@ export function activate(context: vscode.ExtensionContext): void {
   const activityWatcher = watchAiTrackingDb(onAiActivity);
   const authWatcher = watchStateDbForAuth();
 
+  const publishGitSnapshot = (): void => {
+    if (!lastSnapshot) {
+      return;
+    }
+    const updated = stampGit(windowTracker.overlayWindows(lastSnapshot));
+    lastSnapshot = updated;
+    provider.showUsage(updated, { force: true });
+    updateStatusBar(statusBar, updated);
+  };
+
+  const refreshForGit = (startup: boolean): void => {
+    const decision = planGitUsageRefresh({
+      refreshing,
+      inFlightSnapshotRecorded: refreshSnapshotRecorded,
+      baselineNeedsSample: windowTracker.hasPendingGitBaseline(),
+      startup,
+      hasSample: windowTracker.hasUsageSample(),
+      initialRefreshStarted,
+    });
+    if (decision.action === 'fetch') {
+      requestRefresh('git', { silent: true, force: true });
+      return;
+    }
+    if (decision.action === 'defer') {
+      deferredGitRefresh = true;
+      if (decision.followUp) {
+        deferredGitFollowUp = true;
+      }
+    }
+    debugLog(`git refresh ${decision.action}`);
+    publishGitSnapshot();
+  };
+
   const gitWatcher = watchGitContext((ctx) => {
     const firstEmit = !gitReady;
     gitReady = true;
@@ -519,33 +585,13 @@ export function activate(context: vscode.ExtensionContext): void {
       branchKeySame;
 
     if (metadataOnly) {
-      if (lastSnapshot) {
-        const updated = stampGit(windowTracker.overlayWindows(lastSnapshot));
-        lastSnapshot = updated;
-        provider.showUsage(updated, { force: true });
-        updateStatusBar(statusBar, updated);
-      }
+      publishGitSnapshot();
       return;
     }
 
-    if (
-      firstEmit &&
-      commitNext === undefined &&
-      !branchChanged &&
-      lastSnapshot
-    ) {
-      const updated = stampGit(windowTracker.overlayWindows(lastSnapshot));
-      lastSnapshot = updated;
-      provider.showUsage(updated, { force: true });
-      updateStatusBar(statusBar, updated);
-      // Still refresh if we activated a branch pending samples / need live baseline.
-      if (ctx?.thisBranchKey || ctx?.sinceLastCommitKey) {
-        requestRefresh('git', { silent: true, force: true });
-      }
-      return;
-    }
-
-    requestRefresh('git', { silent: true, force: true });
+    // Activation already refreshes. Reuse that snapshot when this event's
+    // keys can be stored on it; fetch only when a baseline still needs one.
+    refreshForGit(firstEmit);
   });
 
   context.subscriptions.push(
@@ -717,6 +763,7 @@ export function activate(context: vscode.ExtensionContext): void {
     } catch {
       // migration is best-effort
     }
+    initialRefreshStarted = true;
     void runRefresh({ silent: false, force: true });
   })();
 }

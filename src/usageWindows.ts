@@ -387,6 +387,18 @@ export class UsageWindowTracker {
     return this.customState();
   }
 
+  /** True when a commit or branch key is waiting for a usage sample. */
+  hasPendingGitBaseline(): boolean {
+    return (
+      this.pendingAnchorKey !== undefined || this.pendingBranchKey !== undefined
+    );
+  }
+
+  /** True once a usage sample has been recorded or restored. */
+  hasUsageSample(): boolean {
+    return this.samples.length > 0;
+  }
+
   /**
    * Set or clear the "Since last commit" key. No-op when the key is unchanged
    * and an anchor already exists. Returns the new state to persist, or null
