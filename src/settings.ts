@@ -1,4 +1,5 @@
 import { normalizeThresholds } from './alerts';
+import { appliedPollIntervalSeconds, MAX_POLL_INTERVAL_SECONDS } from './poll';
 
 export const STATUS_BAR_MODES = [
   'absolute',
@@ -91,7 +92,7 @@ export function readSettings(
 ): PlanUsageSettings {
   const src = raw ?? {};
   return {
-    pollIntervalSeconds: readNonNegative(src.pollIntervalSeconds, 0),
+    pollIntervalSeconds: appliedPollIntervalSeconds(src.pollIntervalSeconds),
     refreshOnAiActivity: readBool(src.refreshOnAiActivity, true),
     statusBarMode: readMode(src.statusBarMode),
     alerts: readBool(src.alerts, true),
@@ -99,13 +100,6 @@ export function readSettings(
     monthlyBudgetPercent: readInRange(src.monthlyBudgetPercent, 0, 1000, 0),
     debug: readBool(src.debug, false),
   };
-}
-
-function readNonNegative(value: unknown, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return fallback;
-  }
-  return value === 0 ? 0 : value;
 }
 
 function readInRange(value: unknown, min: number, max: number, fallback: number): number {
@@ -259,8 +253,8 @@ function validateSetting(key: unknown, value: unknown): SettingValidation {
         key,
         value,
         0,
-        Number.POSITIVE_INFINITY,
-        'Poll interval must be a number 0 or greater.'
+        MAX_POLL_INTERVAL_SECONDS,
+        `Poll interval must be a number from 0 to ${MAX_POLL_INTERVAL_SECONDS}.`
       );
     case 'monthlyBudgetPercent':
       return validateNumber(
@@ -338,4 +332,26 @@ export function settingOverrideMessage(inspected: {
     return 'A workspace setting overrides this. Edit it in Cursor Settings.';
   }
   return undefined;
+}
+
+/** Only the API base URL changes the dashboard request. Other keys are local. */
+const USAGE_REFRESH_SECTIONS = ['cursorPlanUsage.apiBaseUrl'] as const;
+
+const ALERT_RECHECK_SECTIONS = [
+  'cursorPlanUsage.alerts',
+  'cursorPlanUsage.alertThresholds',
+  'cursorPlanUsage.monthlyBudgetPercent',
+] as const;
+
+export function configurationNeedsUsageRefresh(
+  affects: (section: string) => boolean
+): boolean {
+  return USAGE_REFRESH_SECTIONS.some((section) => affects(section));
+}
+
+/** Alert and budget edits can be re-evaluated from the snapshot already in memory. */
+export function configurationNeedsAlertRecheck(
+  affects: (section: string) => boolean
+): boolean {
+  return ALERT_RECHECK_SECTIONS.some((section) => affects(section));
 }
