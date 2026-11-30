@@ -67,7 +67,7 @@ After install, open the **Plan Usage** icon in the activity bar, or run **Plan U
 | **Plan Usage: Export Usage (CSV)** | Save the daily history (up to 35 days) as CSV: date, cycle, CM peak %, OM peak %. No token or account data |
 | **Plan Usage: Copy Diagnostics** | Copy versions, platform, token origin and expiry (never the value), the last error kind, and recent debug lines when debug is on. Emails and tokens are redacted |
 
-**Auth order:** SecretStorage override (if set) → otherwise token from Cursor’s local `state.vscdb`.
+**Auth order:** SecretStorage override (if set) → otherwise token from Cursor’s local `state.vscdb`. The database is read in place, including when Cursor has it in WAL mode. It is not copied.
 
 ## Settings
 
@@ -97,6 +97,7 @@ Before opening an issue, run **Plan Usage: Copy Diagnostics** and paste the outp
 | Symptom | Fix |
 | --- | --- |
 | **Could not read Cursor session from local DB: unable to open database file** | Update to 0.3.2+. 0.3.1 could not open Cursor's WAL-mode `state.vscdb`. |
+| **state database is too large to copy** | The local database could not be read in place. Run **Plan Usage: Set Session Token**. That command does not open `state.vscdb`. |
 | **No token found** | Sign in to Cursor, or run **Plan Usage: Set Session Token** with a valid session token / JWT. |
 | **401 `ERROR_NOT_LOGGED_IN`** | Builds before 0.3.3 sent Cursor's encrypted token (`cursor-safe-storage:v1:…`) as-is. Update to 0.3.3+, which decrypts it in memory. If it still fails, re-sign into Cursor, or set a real JWT via **Plan Usage: Set Session Token**. |
 | **API base URL was refused** | `cursorPlanUsage.apiBaseUrl` has to be `https://api2.cursor.sh`. Remove the setting or set it back to that. A workspace value is ignored. |

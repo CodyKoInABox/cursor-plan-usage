@@ -10,8 +10,8 @@ export interface AuthCacheEntry {
 }
 
 /**
- * Re-reading the state DB can copy a multi-GiB WAL file, so after a DB write
- * the token is re-read at most this often.
+ * After a state.vscdb write the token is re-read at most this often. The
+ * read opens the file in place, so a write is not a reason to copy it.
  */
 export const AUTH_REREAD_MIN_MS = 60_000;
 

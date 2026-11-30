@@ -6,18 +6,27 @@ import {
   openSync,
   readSync,
   rmSync,
+  statSync,
   writeSync,
 } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { Database } from 'node-sqlite3-wasm';
+import { TokenError } from './errors';
 import {
   defaultUnsealOptions,
   isSealed,
   unsealToken,
   type UnsealOptions,
 } from './safeStorage';
+import { readItemStrings, SqliteReadError } from './sqlitePages';
 import type { AuthResult } from './types';
+
+/**
+ * Largest state.vscdb that may be copied when it cannot be read in place.
+ * A multi-gigabyte WAL file must not be copyFileSync'd on the extension host.
+ */
+export const MAX_STATE_DB_COPY_BYTES = 32 * 1024 * 1024;
 
 const ACCESS_TOKEN_KEY = 'cursorAuth/accessToken';
 const MEMBERSHIP_KEY = 'cursorAuth/stripeMembershipType';
@@ -45,6 +54,26 @@ function readTextItem(db: Database, key: string): string | undefined {
   return sqliteText(row.value);
 }
 
+function authFromValues(
+  read: (key: string) => string | undefined,
+  unseal: UnsealOptions
+): AuthResult | undefined {
+  const sealedOrPlain = read(ACCESS_TOKEN_KEY);
+  if (!sealedOrPlain) {
+    return undefined;
+  }
+  // Decrypt right after the row is read. The plaintext stays in memory only.
+  const accessToken = unsealToken(sealedOrPlain, unseal);
+  const sealed = isSealed(sealedOrPlain) ? { sealed: true } : {};
+  return {
+    accessToken,
+    ...sealed,
+    membershipType: read(MEMBERSHIP_KEY),
+    email: read(EMAIL_KEY),
+    source: 'db',
+  };
+}
+
 /**
  * `unseal` must describe the ORIGINAL state.vscdb, not a temp copy: the Windows
  * decryption key lives in Cursor's Local State, found relative to that path.
@@ -52,23 +81,15 @@ function readTextItem(db: Database, key: string): string | undefined {
 function queryAuth(dbPath: string, unseal: UnsealOptions): AuthResult | undefined {
   const db = new Database(dbPath, { readOnly: true });
   try {
-    const sealedOrPlain = readTextItem(db, ACCESS_TOKEN_KEY);
-    if (!sealedOrPlain) {
-      return undefined;
-    }
-    // Decrypt right after the row is read. The plaintext stays in memory only.
-    const accessToken = unsealToken(sealedOrPlain, unseal);
-    const sealed = isSealed(sealedOrPlain) ? { sealed: true } : {};
-    return {
-      accessToken,
-      ...sealed,
-      membershipType: readTextItem(db, MEMBERSHIP_KEY),
-      email: readTextItem(db, EMAIL_KEY),
-      source: 'db',
-    };
+    return authFromValues((key) => readTextItem(db, key), unseal);
   } finally {
     db.close();
   }
+}
+
+function queryAuthFromPages(dbPath: string, unseal: UnsealOptions): AuthResult | undefined {
+  const values = readItemStrings(dbPath, [ACCESS_TOKEN_KEY, MEMBERSHIP_KEY, EMAIL_KEY]);
+  return authFromValues((key) => values.get(key), unseal);
 }
 
 function isOpenFailure(err: unknown): boolean {
@@ -139,14 +160,21 @@ function queryAuthFromCopy(
   }
 }
 
+function refuseLargeCopy(): never {
+  throw new TokenError(
+    'token-read',
+    'Cursor’s state database is too large to copy, and it could not be read in place. Run “Plan Usage: Set Session Token”. That command does not read the database.'
+  );
+}
+
 /**
  * Read Cursor auth keys from `state.vscdb`.
  *
- * Opens the file in place when possible (avoids copying multi-GiB state DBs).
- * Cursor keeps this file in WAL mode, and node-sqlite3-wasm cannot open WAL
- * databases (`unable to open database file`). In that case, and on lock
- * errors, copy to a temp file, strip the WAL flag on the copy, then query.
- * The live Cursor database is never modified.
+ * A rollback-journal file is opened in place. A WAL file is read in place
+ * too: the three auth keys are looked up from the pages on disk, including
+ * a WAL sidecar when it has one, and the file is not copied. Copying is only
+ * a fallback for a small file that could not be parsed, and never for a
+ * multi-gigabyte database. The live Cursor database is never modified.
  */
 export function readAuthFromStateDb(
   dbPath: string,
@@ -160,6 +188,17 @@ export function readAuthFromStateDb(
         throw err;
       }
     }
+  } else {
+    try {
+      return queryAuthFromPages(dbPath, unseal);
+    } catch (err) {
+      if (!(err instanceof SqliteReadError)) {
+        throw err;
+      }
+    }
+  }
+  if (statSync(dbPath).size > MAX_STATE_DB_COPY_BYTES) {
+    refuseLargeCopy();
   }
   return queryAuthFromCopy(dbPath, unseal);
 }
