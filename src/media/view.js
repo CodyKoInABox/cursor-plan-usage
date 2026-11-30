@@ -1,5 +1,5 @@
 import { fmtResetCountdown, parseCycleEndMs } from '../billing';
-import { onDemandView } from '../onDemand';
+import { fmtUsd, onDemandView } from '../onDemand';
 import { cycleProgressPct, projectCyclePct } from '../projection';
 
 (function () {
@@ -394,6 +394,12 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     return `${withPlan} usage`;
   }
 
+  function renderIncludedSpend(spent, limit) {
+    if (typeof spent !== 'number' || !Number.isFinite(spent)) return '';
+    if (typeof limit !== 'number' || !Number.isFinite(limit)) return '';
+    return `<p class="plan-included">${esc(`${fmtUsd(spent)} / ${fmtUsd(limit)} included`)}</p>`;
+  }
+
   function renderUsage(data) {
     const auto = clampPct(data.autoPercentUsed);
     const api = clampPct(data.apiPercentUsed);
@@ -446,10 +452,17 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
         : '';
 
     const token = renderToken(data.tokenInfo);
+    const included = renderIncludedSpend(
+      data.includedSpendCents,
+      data.includedLimitCents
+    );
+    const heading = included
+      ? `<div class="header-main"><h1 id="page-title">${plan}</h1>${included}</div>`
+      : `<h1 id="page-title">${plan}</h1>`;
 
     app.innerHTML =
       `<div class="header header-row">` +
-      `<h1 id="page-title">${plan}</h1>` +
+      heading +
       gearButton() +
       `</div>` +
       `<hr class="divider" />` +
@@ -590,7 +603,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       key: 'pollIntervalSeconds',
       label: 'Poll interval',
       kind: 'number',
-      desc: 'Idle poll while Cursor is focused, in seconds. 0 = adaptive (30s after AI activity, then 3 min).',
+      desc: 'Idle poll while Cursor is focused, in seconds. 0 = adaptive (30s after AI activity, then 3 min). Other values wait at least 12 seconds. Maximum 2147483.',
     },
     {
       key: 'refreshOnAiActivity',
@@ -787,6 +800,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       '<button type="button" id="btn-set-token">Set token</button>' +
       '<button type="button" id="btn-clear-token">Clear token</button>' +
       '</div>' +
+      '<p class="setting-error" id="err-session-token" role="status" hidden></p>' +
       '</div>' +
       '</form>';
     bindSettingsForm();
@@ -804,6 +818,11 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     form.addEventListener('change', (event) => {
       commitField(event.target);
     });
+    // blur does not bubble. focusout does, and it still runs when change does not
+    // (a failed save leaves the text in place, so the next blur is not a change).
+    form.addEventListener('focusout', (event) => {
+      commitField(event.target);
+    });
     form.addEventListener('input', (event) => {
       const target = event.target;
       if (!target || !target.getAttribute) return;
@@ -817,11 +836,13 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const clearToken = document.getElementById('btn-clear-token');
     if (setToken) {
       setToken.addEventListener('click', () => {
+        clearSessionTokenError();
         vscode.postMessage({ type: 'setSessionToken' });
       });
     }
     if (clearToken) {
       clearToken.addEventListener('click', () => {
+        clearSessionTokenError();
         vscode.postMessage({ type: 'clearSessionToken' });
       });
     }
@@ -853,6 +874,23 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     }
   }
 
+  function showSessionTokenError(message) {
+    const err = document.getElementById('err-session-token');
+    if (!err) return;
+    err.textContent =
+      typeof message === 'string' && message.trim()
+        ? message
+        : 'Could not clear the session token.';
+    err.hidden = false;
+  }
+
+  function clearSessionTokenError() {
+    const err = document.getElementById('err-session-token');
+    if (!err) return;
+    err.textContent = '';
+    err.hidden = true;
+  }
+
   function canonicalInput(key, value, el) {
     if (el.type === 'checkbox') return value === true;
     if (key === 'alertThresholds' && Array.isArray(value)) return value.join(', ');
@@ -878,14 +916,18 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
   function onSettingError(msg) {
     if (page !== 'settings' || !msg) return;
     const key = typeof msg.key === 'string' ? msg.key : '';
-    const pending = key ? pendingWrites[key] : undefined;
+    if (!key) {
+      if (typeof msg.requestId === 'number') return;
+      showSessionTokenError(msg.message);
+      return;
+    }
+    const pending = pendingWrites[key];
     if (pending && msg.requestId !== pending.requestId) return;
     if (!pending && typeof msg.requestId === 'number') return;
     if (pending) {
       committed[key] = pending.prev;
       delete pendingWrites[key];
     }
-    if (!key) return;
     const el = document.getElementById('set-' + key);
     const err = document.getElementById('err-' + key);
     if (el) el.setAttribute('aria-invalid', 'true');
@@ -896,6 +938,15 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
           : 'Could not save this setting.';
       err.hidden = false;
     }
+  }
+
+  function applyRefreshedAt(value) {
+    if (!lastData || typeof value !== 'string' || !value) return;
+    lastData.refreshedAt = value;
+    const refreshed = document.getElementById('refreshed-value');
+    if (!refreshed) return;
+    refreshed.textContent = fmtRelative(value);
+    refreshed.title = fmtWhen(value);
   }
 
   /** Keeps the "Last refreshed" age and the reset countdown honest between refreshes. */
@@ -933,6 +984,11 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       onSettingSaved(msg);
     } else if (msg.type === 'settingError') {
       onSettingError(msg);
+    } else if (msg.type === 'refreshDone') {
+      const btn = document.getElementById('btn-refresh');
+      if (btn) btn.disabled = false;
+    } else if (msg.type === 'refreshedAt') {
+      applyRefreshedAt(msg.refreshedAt);
     }
   });
 

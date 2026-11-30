@@ -22,6 +22,19 @@ export class CursorApiError extends Error {
   }
 }
 
+/**
+ * Bound for one dashboard POST. Long enough for a slow Cursor response,
+ * short enough that a socket which accepts and never replies cannot hold
+ * `refreshing` and block later polls. Not a user setting.
+ */
+export const USAGE_FETCH_TIMEOUT_MS = 15_000;
+
+const USAGE_FETCH_TIMEOUT_MESSAGE = 'Cursor did not respond in time. Try Refresh again.';
+
+function isUsageFetchTimeout(err: unknown): boolean {
+  return err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+}
+
 async function postJson<T>(
   path: string,
   accessToken: string,
@@ -29,15 +42,25 @@ async function postJson<T>(
 ): Promise<T> {
   const url = `${apiBaseUrl()}${path}`;
   const started = Date.now();
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      'Connect-Protocol-Version': '1',
-    },
-    body: JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'Connect-Protocol-Version': '1',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(USAGE_FETCH_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if (isUsageFetchTimeout(err)) {
+      debugLog(`POST ${path} timed out after ${USAGE_FETCH_TIMEOUT_MS}ms`);
+      throw new CursorApiError(USAGE_FETCH_TIMEOUT_MESSAGE, 0);
+    }
+    throw err;
+  }
   debugLog(`POST ${path} -> ${res.status} in ${Date.now() - started}ms`);
 
   if (!res.ok) {
