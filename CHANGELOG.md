@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.9.0
+
+### Features
+
+- Included plan spend under the plan title when both amounts are present (`$3.40 / $20.00 included`). Percent bars stay the primary readout, and the line is omitted when either amount is missing (#106)
+
+### Fixes
+
+- Clear Session Token shows a SecretStorage delete failure on the settings page instead of treating the token as cleared (#107)
+- The error screen's Refresh button is enabled again when a refresh settles, including when the same error is returned (#108)
+- Last refreshed and the status bar countdown advance on a poll whose usage percentages did not change (#109)
+- A stalled usage fetch is aborted after 15 seconds, so later refreshes are not blocked (#110)
+- `pollIntervalSeconds` above 2147483 seconds is rejected on save, and the poll delay is clamped so `setTimeout` cannot overflow and fire immediately (#111)
+- A configured idle poll is used down to the 12 second gap between usage requests, instead of being raised to 30 seconds (#112)
+- A negative `pollIntervalSeconds` is treated as adaptive (`0`), matching the value the settings page shows (#113)
+- Local setting edits no longer force a usage fetch. Only `apiBaseUrl` does. Alert and budget edits are rechecked from the snapshot already in memory (#114)
+- A failed settings save is posted again when that field is blurred without another edit (#115)
+- An unresolved default branch stays unknown and is not cached as `main`. A classic HEAD name does not stick once refs can be read (#105)
+- GetPlanInfo is cached by membership for one hour, and fetched again when the membership or access token changes, so a usage refresh does not wait on it every time (#116)
+- Startup performs one usage fetch when a git repo is open. A second fetch runs only when the in-flight snapshot was recorded before a branch or commit key existed (#117)
+- The session token is sent only to `https://api2.cursor.sh`. `apiBaseUrl` is application-scoped and restricted, so a workspace cannot choose the host (#118)
+- WAL `state.vscdb` auth keys are read in place. A full copy is only a fallback for a file of 32 MiB or smaller that could not be parsed (#119)
+
+### Docs
+
+- README and the landing page state that the API host is locked to `https://api2.cursor.sh`, and the README notes that `state.vscdb` is read in place (#118, #119)
+
 ## 0.8.0
 
 ### Features
