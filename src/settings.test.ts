@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_POLL_INTERVAL_SECONDS } from './poll';
 import {
+  configurationNeedsAlertRecheck,
+  configurationNeedsUsageRefresh,
   planSettingsAction,
   readSettings,
   sameSettingValue,
@@ -105,13 +108,42 @@ describe('planSettingsAction', () => {
     ).toEqual({
       type: 'reject',
       key: 'pollIntervalSeconds',
-      message: 'Poll interval must be a number 0 or greater.',
+      message: `Poll interval must be a number from 0 to ${MAX_POLL_INTERVAL_SECONDS}.`,
     });
     expect(
       planSettingsAction({ type: 'updateSetting', key: 'pollIntervalSeconds', value: '' })
     ).toMatchObject({ type: 'reject', key: 'pollIntervalSeconds' });
     expect(
       planSettingsAction({ type: 'updateSetting', key: 'pollIntervalSeconds', value: '1e2' })
+    ).toMatchObject({ type: 'reject', key: 'pollIntervalSeconds' });
+    expect(
+      planSettingsAction({
+        type: 'updateSetting',
+        key: 'pollIntervalSeconds',
+        value: MAX_POLL_INTERVAL_SECONDS,
+      })
+    ).toEqual({
+      type: 'write',
+      key: 'pollIntervalSeconds',
+      value: MAX_POLL_INTERVAL_SECONDS,
+    });
+    expect(
+      planSettingsAction({
+        type: 'updateSetting',
+        key: 'pollIntervalSeconds',
+        value: MAX_POLL_INTERVAL_SECONDS + 1,
+      })
+    ).toEqual({
+      type: 'reject',
+      key: 'pollIntervalSeconds',
+      message: `Poll interval must be a number from 0 to ${MAX_POLL_INTERVAL_SECONDS}.`,
+    });
+    expect(
+      planSettingsAction({
+        type: 'updateSetting',
+        key: 'pollIntervalSeconds',
+        value: Number.MAX_VALUE,
+      })
     ).toMatchObject({ type: 'reject', key: 'pollIntervalSeconds' });
     expect(
       planSettingsAction({ type: 'updateSetting', key: 'monthlyBudgetPercent', value: 1001 })
@@ -233,6 +265,61 @@ describe('sameSettingValue', () => {
     expect(sameSettingValue([80, 95], [80, 95])).toBe(true);
     expect(sameSettingValue(true, false)).toBe(false);
     expect(sameSettingValue([95, 80], [80, 95])).toBe(false);
+  });
+});
+
+function affectsSections(sections: readonly string[]) {
+  const changed = new Set<string>(sections);
+  return (section: string) => changed.has(section);
+}
+
+describe('configuration refresh policy', () => {
+  it('fetches usage only when apiBaseUrl changes', () => {
+    expect(
+      configurationNeedsUsageRefresh(affectsSections(['cursorPlanUsage.apiBaseUrl']))
+    ).toBe(true);
+    expect(
+      configurationNeedsUsageRefresh(
+        affectsSections([
+          'cursorPlanUsage',
+          'cursorPlanUsage.apiBaseUrl',
+          'cursorPlanUsage.debug',
+        ])
+      )
+    ).toBe(true);
+    for (const key of SETTINGS_KEYS) {
+      expect(
+        configurationNeedsUsageRefresh(affectsSections([`cursorPlanUsage.${key}`]))
+      ).toBe(false);
+    }
+    expect(configurationNeedsUsageRefresh(affectsSections(['editor.fontSize']))).toBe(false);
+  });
+
+  it('rechecks stored alerts when alert or budget settings change, without a fetch', () => {
+    for (const key of ['alerts', 'alertThresholds', 'monthlyBudgetPercent'] as const) {
+      const affects = affectsSections([`cursorPlanUsage.${key}`]);
+      expect(configurationNeedsAlertRecheck(affects)).toBe(true);
+      expect(configurationNeedsUsageRefresh(affects)).toBe(false);
+    }
+    for (const key of [
+      'debug',
+      'statusBarMode',
+      'pollIntervalSeconds',
+      'refreshOnAiActivity',
+    ] as const) {
+      expect(
+        configurationNeedsAlertRecheck(affectsSections([`cursorPlanUsage.${key}`]))
+      ).toBe(false);
+    }
+    const both = affectsSections([
+      'cursorPlanUsage.apiBaseUrl',
+      'cursorPlanUsage.monthlyBudgetPercent',
+    ]);
+    expect(configurationNeedsUsageRefresh(both)).toBe(true);
+    expect(configurationNeedsAlertRecheck(both)).toBe(true);
+    expect(
+      configurationNeedsAlertRecheck(affectsSections(['cursorPlanUsage.apiBaseUrl']))
+    ).toBe(false);
   });
 });
 

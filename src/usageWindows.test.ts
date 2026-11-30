@@ -270,6 +270,40 @@ describe('UsageWindowTracker', () => {
     });
   });
 
+  it('keeps a git key pending until the first sample stores it', () => {
+    const tracker = new UsageWindowTracker();
+    expect(tracker.hasUsageSample()).toBe(false);
+    expect(tracker.hasPendingGitBaseline()).toBe(false);
+
+    tracker.setAnchor('/repo@abc');
+    tracker.setThisBranchKey('/repo@feat');
+    expect(tracker.hasPendingGitBaseline()).toBe(true);
+    expect(tracker.sinceLastCommit()).toBeUndefined();
+    expect(tracker.thisBranch()).toBeUndefined();
+
+    tracker.record(snapshot(10, 4), BASE_TIME);
+    expect(tracker.hasUsageSample()).toBe(true);
+    expect(tracker.hasPendingGitBaseline()).toBe(false);
+    expect(tracker.sinceLastCommit()).toMatchObject({
+      autoPercentDelta: 0,
+      apiPercentDelta: 0,
+    });
+    expect(tracker.thisBranch()).toMatchObject({
+      autoPercentDelta: 0,
+      apiPercentDelta: 0,
+    });
+  });
+
+  it('stores a git key on the sample that was recorded before the key arrived', () => {
+    const tracker = new UsageWindowTracker();
+    tracker.record(snapshot(10, 4), BASE_TIME);
+    expect(tracker.setAnchor('/repo@abc')).toMatchObject({ key: '/repo@abc' });
+    expect(tracker.setThisBranchKey('/repo@feat', BASE_TIME)).toBe(true);
+    expect(tracker.hasPendingGitBaseline()).toBe(false);
+    expect(tracker.sinceLastCommit()?.autoPercentDelta).toBe(0);
+    expect(tracker.thisBranch()?.autoPercentDelta).toBe(0);
+  });
+
   it('applies a pending since-last-commit anchor on the first sample', () => {
     const tracker = new UsageWindowTracker();
     expect(tracker.setAnchor('/repo@aaa')).toBeUndefined();

@@ -131,7 +131,8 @@
           "type": "number",
           "default": 0,
           "minimum": 0,
-          "description": "Idle poll interval in seconds while Cursor is focused. 0 = adaptive (30s for 2 min after AI activity, then 3 min). Set higher to override the idle interval. Polling pauses while unfocused; AI activity and focus still refresh."
+          "maximum": 2147483,
+          "description": "Idle poll interval in seconds while Cursor is focused. 0 = adaptive (30s for 2 min after AI activity, then 3 min). Any other value overrides the idle interval, but waits at least 12 seconds (the minimum gap between usage requests). Maximum 2147483 (about 24.8 days). Polling pauses while unfocused; AI activity and focus still refresh."
         },
         "cursorPlanUsage.refreshOnAiActivity": {
           "type": "boolean",
