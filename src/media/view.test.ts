@@ -211,6 +211,27 @@ describe('view.js rendering', () => {
     expect(view.posted).toContainEqual({ type: 'refresh' });
   });
 
+  it('moves Last refreshed when only the timestamp changes', () => {
+    const view = mount();
+    const stale = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const fresh = new Date().toISOString();
+    view.send({ type: 'usageData', data: usage({ refreshedAt: stale }) });
+
+    const value = view.app().querySelector('#refreshed-value') as HTMLElement;
+    expect(value.textContent).toBe('5m ago');
+    const previousTitle = value.getAttribute('title');
+
+    view.send({ type: 'refreshedAt', refreshedAt: fresh });
+
+    expect(value.textContent).toBe('just now');
+    expect(value.getAttribute('title')).not.toBe(previousTitle);
+    expect(view.app().querySelector('#refreshed-value')).toBe(value);
+
+    view.send({ type: 'openSettings' });
+    (view.app().querySelector('#btn-back') as HTMLButtonElement).click();
+    expect(view.app().querySelector('#refreshed-value')?.textContent).toBe('just now');
+  });
+
   it('re-enables Refresh when the in-flight refresh settles without a new page', () => {
     const view = mount();
     const error = {

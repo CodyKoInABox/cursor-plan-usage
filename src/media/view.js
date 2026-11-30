@@ -922,6 +922,15 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     }
   }
 
+  function applyRefreshedAt(value) {
+    if (!lastData || typeof value !== 'string' || !value) return;
+    lastData.refreshedAt = value;
+    const refreshed = document.getElementById('refreshed-value');
+    if (!refreshed) return;
+    refreshed.textContent = fmtRelative(value);
+    refreshed.title = fmtWhen(value);
+  }
+
   /** Keeps the "Last refreshed" age and the reset countdown honest between refreshes. */
   setInterval(() => {
     const refreshed = document.getElementById('refreshed-value');
@@ -960,6 +969,8 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     } else if (msg.type === 'refreshDone') {
       const btn = document.getElementById('btn-refresh');
       if (btn) btn.disabled = false;
+    } else if (msg.type === 'refreshedAt') {
+      applyRefreshedAt(msg.refreshedAt);
     }
   });
 
