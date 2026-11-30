@@ -333,3 +333,25 @@ export function settingOverrideMessage(inspected: {
   }
   return undefined;
 }
+
+/** Only the API base URL changes the dashboard request. Other keys are local. */
+const USAGE_REFRESH_SECTIONS = ['cursorPlanUsage.apiBaseUrl'] as const;
+
+const ALERT_RECHECK_SECTIONS = [
+  'cursorPlanUsage.alerts',
+  'cursorPlanUsage.alertThresholds',
+  'cursorPlanUsage.monthlyBudgetPercent',
+] as const;
+
+export function configurationNeedsUsageRefresh(
+  affects: (section: string) => boolean
+): boolean {
+  return USAGE_REFRESH_SECTIONS.some((section) => affects(section));
+}
+
+/** Alert and budget edits can be re-evaluated from the snapshot already in memory. */
+export function configurationNeedsAlertRecheck(
+  affects: (section: string) => boolean
+): boolean {
+  return ALERT_RECHECK_SECTIONS.some((section) => affects(section));
+}
