@@ -1,3 +1,6 @@
+/** Hard floor between API calls (except force). Idle polls are not scheduled tighter than this. */
+export const MIN_REFRESH_GAP_MS = 12_000;
+
 /** setTimeout stores the delay in a signed 32-bit int. Larger values fire in 1 ms. */
 export const MAX_TIMEOUT_DELAY_MS = 2_147_483_647;
 
@@ -10,12 +13,13 @@ export const BURST_POLL_MS = 30_000;
 /** Adaptive idle poll once the burst window has passed. */
 export const IDLE_POLL_MS = 3 * 60 * 1000;
 
-/** Configured idle intervals below this many seconds are raised to it. */
-const MIN_CONFIGURED_IDLE_SECONDS = 30;
+/** Configured idle intervals below the API refresh gap are raised to it. */
+const MIN_CONFIGURED_IDLE_SECONDS = MIN_REFRESH_GAP_MS / 1000;
 
 /**
  * Milliseconds until the next poll, or undefined when the timer should stay disarmed.
- * A configured value of 0 keeps the adaptive schedule. A negative value does not poll.
+ * A configured value of 0 keeps the adaptive schedule. Any other positive value overrides
+ * the idle interval, but not below the refresh gap. A negative value does not poll.
  * Delays above the signed 32-bit limit are capped so setTimeout waits instead of firing in 1 ms.
  */
 export function pollDelayMs(input: {

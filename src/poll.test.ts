@@ -6,6 +6,7 @@ import {
   IDLE_POLL_MS,
   MAX_POLL_INTERVAL_SECONDS,
   MAX_TIMEOUT_DELAY_MS,
+  MIN_REFRESH_GAP_MS,
   pollDelayMs,
 } from './poll';
 
@@ -37,15 +38,17 @@ describe('pollDelayMs', () => {
     expect(delay(-1, { inBurst: true })).toBeUndefined();
   });
 
-  it('uses a configured idle interval of 30 seconds or more', () => {
+  it('uses a configured idle interval down to the 12 second refresh gap', () => {
+    expect(delay(0.5)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(1)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(11)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(11.9)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(12)).toBe(MIN_REFRESH_GAP_MS);
+    expect(delay(12.5)).toBe(12_500);
+    expect(delay(29)).toBe(29_000);
     expect(delay(30)).toBe(30_000);
     expect(delay(45)).toBe(45_000);
-  });
-
-  it('raises a shorter configured idle interval to 30 seconds', () => {
-    expect(delay(1)).toBe(30_000);
-    expect(delay(12.5)).toBe(30_000);
-    expect(delay(29)).toBe(30_000);
+    expect(delay(10, { inBurst: true })).toBe(BURST_POLL_MS);
   });
 
   it('caps a delay that does not fit in a signed 32-bit timer', () => {
@@ -75,5 +78,12 @@ describe('pollDelayMs', () => {
     expect(prop.minimum).toBe(0);
     expect(prop.maximum).toBe(MAX_POLL_INTERVAL_SECONDS);
     expect(prop.description).toContain(String(MAX_POLL_INTERVAL_SECONDS));
+    expect(prop.description).toContain('12 seconds');
+  });
+
+  it('documents the 12 second idle floor in the README', () => {
+    const readme = readFileSync(join(__dirname, '../README.md'), 'utf8');
+    expect(readme).toContain('pollIntervalSeconds');
+    expect(readme).toContain('12 seconds');
   });
 });
