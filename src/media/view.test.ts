@@ -560,6 +560,126 @@ describe('settings page', () => {
     expect(view.posted).toContainEqual({ type: 'clearSessionToken' });
   });
 
+  it('retries a failed save when the field is blurred again', () => {
+    const view = mount();
+    const requestId = clickSettings(view);
+    view.send({
+      type: 'settingsData',
+      requestId,
+      settings: fullSettings({ pollIntervalSeconds: 30 }),
+    });
+    const win = view.dom.window;
+    const poll = view.app().querySelector('#set-pollIntervalSeconds') as HTMLInputElement;
+    const blur = () => poll.dispatchEvent(new win.Event('focusout', { bubbles: true }));
+
+    const before = view.posted.length;
+    blur();
+    expect(view.posted.length).toBe(before);
+
+    poll.value = '-5';
+    poll.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const first = view.posted.at(-1) as { requestId: number };
+    expect(first).toMatchObject({
+      type: 'updateSetting',
+      key: 'pollIntervalSeconds',
+      value: '-5',
+    });
+    view.send({
+      type: 'settingError',
+      requestId: first.requestId,
+      key: 'pollIntervalSeconds',
+      message: 'Poll interval must be a number from 0 to 2147483.',
+    });
+    expect(poll.value).toBe('-5');
+
+    blur();
+    const retry = view.posted.at(-1) as { requestId: number };
+    expect(retry).toMatchObject({
+      type: 'updateSetting',
+      key: 'pollIntervalSeconds',
+      value: '-5',
+    });
+    expect(retry.requestId).not.toBe(first.requestId);
+
+    poll.value = '12';
+    poll.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const newer = view.posted.at(-1) as { requestId: number };
+    expect(newer.requestId).not.toBe(retry.requestId);
+    view.send({
+      type: 'settingError',
+      requestId: retry.requestId,
+      key: 'pollIntervalSeconds',
+      message: 'Poll interval must be a number from 0 to 2147483.',
+    });
+    expect(poll.value).toBe('12');
+
+    const posted = view.posted.length;
+    blur();
+    expect(view.posted.length).toBe(posted);
+  });
+
+  it('retries a failed checkbox save when the checkbox is blurred again', () => {
+    const view = mount();
+    const requestId = clickSettings(view);
+    view.send({
+      type: 'settingsData',
+      requestId,
+      settings: fullSettings({ alerts: true }),
+    });
+    const win = view.dom.window;
+    const alerts = view.app().querySelector('#set-alerts') as HTMLInputElement;
+    alerts.checked = false;
+    alerts.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const first = view.posted.at(-1) as { requestId: number };
+    view.send({
+      type: 'settingError',
+      requestId: first.requestId,
+      key: 'alerts',
+      message: 'Could not save this setting.',
+    });
+    expect(alerts.checked).toBe(false);
+
+    alerts.dispatchEvent(new win.Event('focusout', { bubbles: true }));
+    const retry = view.posted.at(-1) as { requestId: number };
+    expect(retry).toMatchObject({ type: 'updateSetting', key: 'alerts', value: false });
+    expect(retry.requestId).not.toBe(first.requestId);
+  });
+
+  it('posts one update when focusout and change both commit the same edit', () => {
+    const view = mount();
+    const requestId = clickSettings(view);
+    view.send({
+      type: 'settingsData',
+      requestId,
+      settings: fullSettings({ pollIntervalSeconds: 30 }),
+    });
+    const win = view.dom.window;
+    const poll = view.app().querySelector('#set-pollIntervalSeconds') as HTMLInputElement;
+    const postedUpdates = () =>
+      view.posted.filter(
+        (entry) =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          (entry as { type?: string; key?: string }).type === 'updateSetting' &&
+          (entry as { key?: string }).key === 'pollIntervalSeconds'
+      );
+
+    poll.value = '40';
+    poll.dispatchEvent(new win.Event('focusout', { bubbles: true }));
+    poll.dispatchEvent(new win.Event('change', { bubbles: true }));
+    expect(postedUpdates()).toEqual([
+      expect.objectContaining({ value: '40' }),
+    ]);
+
+    poll.value = '41';
+    poll.dispatchEvent(new win.Event('change', { bubbles: true }));
+    poll.dispatchEvent(new win.Event('focusout', { bubbles: true }));
+    expect(postedUpdates()).toEqual([
+      expect.objectContaining({ value: '40' }),
+      expect.objectContaining({ value: '41' }),
+    ]);
+  });
+
   it('shows a clear-token failure that is not tied to a setting field', () => {
     const view = mount();
     view.send({ type: 'openSettings' });
