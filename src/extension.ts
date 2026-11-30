@@ -10,6 +10,7 @@ import {
   setSessionTokenSecret,
   watchStateDbForAuth,
 } from './auth';
+import { runClearSessionToken } from './clearSessionToken';
 import {
   CursorApiError,
   fetchAggregatedUsage,
@@ -666,11 +667,18 @@ export function activate(context: vscode.ExtensionContext): void {
       showDebugChannel();
     }),
     vscode.commands.registerCommand('cursorPlanUsage.clearSessionToken', async () => {
-      await clearSessionTokenSecret(context.secrets);
+      const result = await runClearSessionToken(() =>
+        clearSessionTokenSecret(context.secrets)
+      );
+      if (!result.ok) {
+        void vscode.window.showErrorMessage(result.message);
+        return result;
+      }
       void vscode.window.showInformationMessage(
         'Plan Usage session token cleared. Falling back to Cursor local DB.'
       );
       requestRefresh('config', { force: true, silent: false });
+      return result;
     }),
     vscode.window.onDidChangeWindowState((state) => {
       windowFocused = state.focused;

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { clearSessionTokenError, failedClearMessage } from './clearSessionToken';
 import type { ErrorInfo } from './errors';
 import {
   planSettingsAction,
@@ -185,7 +186,17 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
         await vscode.commands.executeCommand('cursorPlanUsage.setSessionToken');
         return;
       case 'clearSessionToken':
-        await vscode.commands.executeCommand('cursorPlanUsage.clearSessionToken');
+        try {
+          const result = await vscode.commands.executeCommand(
+            'cursorPlanUsage.clearSessionToken'
+          );
+          const failure = failedClearMessage(result);
+          if (failure) {
+            this.post({ type: 'settingError', message: failure });
+          }
+        } catch (err) {
+          this.post({ type: 'settingError', message: clearSessionTokenError(err) });
+        }
         return;
       default: {
         const unexpected: never = action;

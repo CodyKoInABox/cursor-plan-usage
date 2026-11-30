@@ -511,4 +511,24 @@ describe('settings page', () => {
     expect(view.posted).toContainEqual({ type: 'setSessionToken' });
     expect(view.posted).toContainEqual({ type: 'clearSessionToken' });
   });
+
+  it('shows a clear-token failure that is not tied to a setting field', () => {
+    const view = mount();
+    view.send({ type: 'openSettings' });
+    view.send({ type: 'settingsData', requestId: 1, settings: fullSettings() });
+
+    view.send({ type: 'settingError', message: 'OS keychain is locked' });
+    const err = view.app().querySelector('#err-session-token') as HTMLElement;
+    expect(err).not.toBeNull();
+    expect(err.hidden).toBe(false);
+    expect(err.textContent).toBe('OS keychain is locked');
+
+    view.send({ type: 'settingError', message: '<img src=x onerror=alert(1)>' });
+    expect(view.app().querySelector('img')).toBeNull();
+    expect(err.textContent).toContain('<img');
+
+    (view.app().querySelector('#btn-clear-token') as HTMLButtonElement).click();
+    expect(err.hidden).toBe(true);
+    expect(view.posted).toContainEqual({ type: 'clearSessionToken' });
+  });
 });
