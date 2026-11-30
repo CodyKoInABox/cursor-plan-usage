@@ -10,6 +10,7 @@ import {
   setSessionTokenSecret,
   watchStateDbForAuth,
 } from './auth';
+import { runClearSessionToken } from './clearSessionToken';
 import {
   CursorApiError,
   fetchAggregatedUsage,
@@ -26,7 +27,7 @@ import {
   normalizeThresholds,
   parseAlertState,
 } from './alerts';
-import { fmtResetCountdown, parseCycleEndMs } from './billing';
+import { parseCycleEndMs } from './billing';
 import { withBurnEstimates } from './burnRate';
 import { onDemandReading } from './onDemand';
 import { cycleProgressPct, projectCyclePct } from './projection';
@@ -55,6 +56,8 @@ import { probeDays, summarizeAggregation } from './usageProbe';
 import { buildDiagnostics } from './diagnostics';
 import { toUsageCsv } from './exportCsv';
 import { type GitContext, watchGitContext } from './git';
+import { statusBarModel } from './statusBar';
+import type { StatusBarMode } from './settings';
 import { UsageViewProvider } from './usageViewProvider';
 import type { UsageSnapshot } from './types';
 import {
@@ -86,7 +89,6 @@ const DAILY_RECORDS_KEY = 'cursorPlanUsage.dailyRecords';
 let dailyRecords: DailyRecord[] = [];
 
 type RefreshReason = 'manual' | 'poll' | 'focus' | 'activity' | 'config' | 'git';
-type StatusBarMode = 'absolute' | 'usageSoFar' | 'sinceLastCommit' | 'thisBranch';
 
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -328,10 +330,10 @@ export function activate(context: vscode.ExtensionContext): void {
         const snapshot = windowTracker.attachWindows(raw);
         lastSuccessAt = Date.now();
         debugLog(`refresh ok in ${lastSuccessAt - startedAt}ms`);
-        const changed = await applySnapshot(snapshot, { force: !opts.silent });
-        if (changed || !opts.silent) {
-          updateStatusBar(statusBar, lastSnapshot ?? snapshot);
-        }
+        await applySnapshot(snapshot, { force: !opts.silent });
+        // Countdown text advances on an unchanged poll. updateStatusBar no-ops
+        // when that label, and the rest of the chip, are unchanged.
+        updateStatusBar(statusBar, lastSnapshot ?? snapshot);
       } catch (err) {
         if (err instanceof CursorApiError && err.status === 401) {
           debugLog('refresh: 401, re-reading token and retrying once');
@@ -364,6 +366,7 @@ export function activate(context: vscode.ExtensionContext): void {
         pending = undefined;
         void runRefresh(p);
       } else {
+        provider.refreshSettled();
         armPoll();
       }
     }
@@ -655,11 +658,18 @@ export function activate(context: vscode.ExtensionContext): void {
       showDebugChannel();
     }),
     vscode.commands.registerCommand('cursorPlanUsage.clearSessionToken', async () => {
-      await clearSessionTokenSecret(context.secrets);
+      const result = await runClearSessionToken(() =>
+        clearSessionTokenSecret(context.secrets)
+      );
+      if (!result.ok) {
+        void vscode.window.showErrorMessage(result.message);
+        return result;
+      }
       void vscode.window.showInformationMessage(
         'Plan Usage session token cleared. Falling back to Cursor local DB.'
       );
       requestRefresh('config', { force: true, silent: false });
+      return result;
     }),
     vscode.window.onDidChangeWindowState((state) => {
       windowFocused = state.focused;
@@ -760,31 +770,6 @@ function watchAiTrackingDb(onActivity: () => void): vscode.Disposable {
   };
 }
 
-function fmtSinceClock(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) {
-    return 'reset';
-  }
-  const clock = {
-    hour: '2-digit' as const,
-    minute: '2-digit' as const,
-    hour12: false as const,
-  };
-  const now = new Date();
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  if (sameDay) {
-    return d.toLocaleTimeString(undefined, clock);
-  }
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...clock,
-  });
-}
-
 function updateStatusBar(
   item: vscode.StatusBarItem,
   snapshot: UsageSnapshot
@@ -792,102 +777,13 @@ function updateStatusBar(
   const mode = vscode.workspace
     .getConfiguration('cursorPlanUsage')
     .get<StatusBarMode>('statusBarMode', 'absolute');
-  const cm = Math.round(snapshot.autoPercentUsed);
-  const om = Math.round(snapshot.apiPercentUsed);
-  const soFar = snapshot.usageSoFar;
-  const sinceCommit = snapshot.sinceLastCommit;
-  const thisBranch = snapshot.thisBranch;
-  // Countdown is part of the key so the tooltip refreshes when the label changes.
-  const reset =
-    fmtResetCountdown(parseCycleEndMs(snapshot.billingCycleEnd), Date.now()) ??
-    '';
-  const tooltip = (lines: string[]): string =>
-    [...lines, ...(reset ? [reset] : [])].join('\n');
-
-  if (mode === 'thisBranch' && thisBranch) {
-    const key = [
-      'thisBranch',
-      snapshot.planName,
-      thisBranch.autoPercentDelta,
-      thisBranch.apiPercentDelta,
-      thisBranch.since,
-      snapshot.git?.branch ?? '',
-      reset,
-    ].join('|');
-    if (key === lastStatusKey) {
-      return;
-    }
-    lastStatusKey = key;
-    item.text = `$(git-branch) CM +${thisBranch.autoPercentDelta}% · OM +${thisBranch.apiPercentDelta}%`;
-    item.tooltip = tooltip([
-      `Cursor Plan Usage — ${snapshot.planName}`,
-      `This branch${snapshot.git?.branch ? ` (${snapshot.git.branch})` : ''} since ${fmtSinceClock(thisBranch.since)}`,
-      `Cursor Models +${thisBranch.autoPercentDelta}%`,
-      `Other Models +${thisBranch.apiPercentDelta}%`,
-      `Cycle total — CM ${cm}% · OM ${om}%`,
-    ]);
+  const next = statusBarModel(snapshot, mode, Date.now());
+  if (next.key === lastStatusKey) {
     return;
   }
-
-  if (mode === 'sinceLastCommit' && sinceCommit) {
-    const key = [
-      'sinceCommit',
-      snapshot.planName,
-      sinceCommit.autoPercentDelta,
-      sinceCommit.apiPercentDelta,
-      sinceCommit.since,
-      reset,
-    ].join('|');
-    if (key === lastStatusKey) {
-      return;
-    }
-    lastStatusKey = key;
-    item.text = `$(git-commit) CM +${sinceCommit.autoPercentDelta}% · OM +${sinceCommit.apiPercentDelta}%`;
-    item.tooltip = tooltip([
-      `Cursor Plan Usage — ${snapshot.planName}`,
-      `Since last commit (since ${fmtSinceClock(sinceCommit.since)})`,
-      `Cursor Models +${sinceCommit.autoPercentDelta}%`,
-      `Other Models +${sinceCommit.apiPercentDelta}%`,
-      `Cycle total — CM ${cm}% · OM ${om}%`,
-    ]);
-    return;
-  }
-
-  if (mode === 'usageSoFar' && soFar) {
-    const key = [
-      'soFar',
-      snapshot.planName,
-      soFar.autoPercentDelta,
-      soFar.apiPercentDelta,
-      soFar.since,
-      reset,
-    ].join('|');
-    if (key === lastStatusKey) {
-      return;
-    }
-    lastStatusKey = key;
-    item.text = `$(history) CM +${soFar.autoPercentDelta}% · OM +${soFar.apiPercentDelta}%`;
-    item.tooltip = tooltip([
-      `Cursor Plan Usage — ${snapshot.planName}`,
-      `Usage so far (since ${fmtSinceClock(soFar.since)})`,
-      `Cursor Models +${soFar.autoPercentDelta}%`,
-      `Other Models +${soFar.apiPercentDelta}%`,
-      `Cycle total — CM ${cm}% · OM ${om}%`,
-    ]);
-    return;
-  }
-
-  const key = ['absolute', snapshot.planName, cm, om, reset].join('|');
-  if (key === lastStatusKey) {
-    return;
-  }
-  lastStatusKey = key;
-  item.text = `$(dashboard) CM ${cm}% · OM ${om}%`;
-  item.tooltip = tooltip([
-    `Cursor Plan Usage — ${snapshot.planName}`,
-    `Cursor Models ${cm}%`,
-    `Other Models ${om}%`,
-  ]);
+  lastStatusKey = next.key;
+  item.text = next.text;
+  item.tooltip = next.tooltip;
 }
 
 export function deactivate(): void {

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { clearSessionTokenError, failedClearMessage } from './clearSessionToken';
 import type { ErrorInfo } from './errors';
 import {
   planSettingsAction,
@@ -17,6 +18,8 @@ type HostToWebview =
   | { type: 'usageData'; data: UsageSnapshot }
   | { type: 'error'; error: ErrorInfo }
   | { type: 'loading' }
+  | { type: 'refreshDone' }
+  | { type: 'refreshedAt'; refreshedAt: string }
   | { type: 'openSettings' }
   | { type: 'settingsData'; requestId?: number; settings: PlanUsageSettings }
   | { type: 'settingSaved'; requestId?: number; key: SettingsKey; value: SettingValue }
@@ -127,12 +130,22 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
   /** Returns false when usage metrics are unchanged (UI not rewritten). */
   showUsage(data: UsageSnapshot, opts?: { force?: boolean }): boolean {
     if (!opts?.force && sameUsage(this.lastSnapshot, data)) {
+      this.patchRefreshedAt(data.refreshedAt);
       return false;
     }
     this.lastSnapshot = data;
     this.lastError = undefined;
     this.post({ type: 'usageData', data });
     return true;
+  }
+
+  /** A new fetch time is worth showing even when the meters did not move. */
+  private patchRefreshedAt(refreshedAt: string): void {
+    if (!this.lastSnapshot || this.lastSnapshot.refreshedAt === refreshedAt) {
+      return;
+    }
+    this.lastSnapshot = { ...this.lastSnapshot, refreshedAt };
+    this.post({ type: 'refreshedAt', refreshedAt });
   }
 
   showError(error: ErrorInfo): void {
@@ -143,6 +156,14 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
     // Keep lastSnapshot for optional future "stale data" UI, but lastError wins on replay.
     this.lastError = error;
     this.post({ type: 'error', error });
+  }
+
+  /**
+   * The error screen disables Refresh on click and is not rebuilt when the
+   * same failure is skipped. Tell it the in-flight refresh has settled.
+   */
+  refreshSettled(): void {
+    this.post({ type: 'refreshDone' });
   }
 
   private replayLastState(): void {
@@ -185,7 +206,17 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
         await vscode.commands.executeCommand('cursorPlanUsage.setSessionToken');
         return;
       case 'clearSessionToken':
-        await vscode.commands.executeCommand('cursorPlanUsage.clearSessionToken');
+        try {
+          const result = await vscode.commands.executeCommand(
+            'cursorPlanUsage.clearSessionToken'
+          );
+          const failure = failedClearMessage(result);
+          if (failure) {
+            this.post({ type: 'settingError', message: failure });
+          }
+        } catch (err) {
+          this.post({ type: 'settingError', message: clearSessionTokenError(err) });
+        }
         return;
       default: {
         const unexpected: never = action;

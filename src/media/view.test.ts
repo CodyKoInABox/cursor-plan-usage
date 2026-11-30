@@ -211,6 +211,52 @@ describe('view.js rendering', () => {
     expect(view.posted).toContainEqual({ type: 'refresh' });
   });
 
+  it('moves Last refreshed when only the timestamp changes', () => {
+    const view = mount();
+    const stale = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const fresh = new Date().toISOString();
+    view.send({ type: 'usageData', data: usage({ refreshedAt: stale }) });
+
+    const value = view.app().querySelector('#refreshed-value') as HTMLElement;
+    expect(value.textContent).toBe('5m ago');
+    const previousTitle = value.getAttribute('title');
+
+    view.send({ type: 'refreshedAt', refreshedAt: fresh });
+
+    expect(value.textContent).toBe('just now');
+    expect(value.getAttribute('title')).not.toBe(previousTitle);
+    expect(view.app().querySelector('#refreshed-value')).toBe(value);
+
+    view.send({ type: 'openSettings' });
+    (view.app().querySelector('#btn-back') as HTMLButtonElement).click();
+    expect(view.app().querySelector('#refreshed-value')?.textContent).toBe('just now');
+  });
+
+  it('re-enables Refresh when the in-flight refresh settles without a new page', () => {
+    const view = mount();
+    const error = {
+      kind: 'token-missing',
+      title: 'No Cursor session found',
+      message: 'Sign in to Cursor',
+      hint: 'Set a session token',
+    };
+    view.send({ type: 'error', error });
+
+    const button = () =>
+      view.app().querySelector('#btn-refresh') as HTMLButtonElement;
+    button().click();
+    expect(button().disabled).toBe(true);
+
+    view.send({ type: 'refreshDone' });
+    expect(button().disabled).toBe(false);
+
+    button().click();
+    expect(button().disabled).toBe(true);
+    expect(view.posted.filter((m) => (m as { type?: string }).type === 'refresh')).toHaveLength(
+      2
+    );
+  });
+
   describe('on-demand meter', () => {
     it('shows spend against the cap with a bar, between Other Models and the windows', () => {
       const view = mount();
@@ -632,5 +678,25 @@ describe('settings page', () => {
       expect.objectContaining({ value: '40' }),
       expect.objectContaining({ value: '41' }),
     ]);
+  });
+
+  it('shows a clear-token failure that is not tied to a setting field', () => {
+    const view = mount();
+    view.send({ type: 'openSettings' });
+    view.send({ type: 'settingsData', requestId: 1, settings: fullSettings() });
+
+    view.send({ type: 'settingError', message: 'OS keychain is locked' });
+    const err = view.app().querySelector('#err-session-token') as HTMLElement;
+    expect(err).not.toBeNull();
+    expect(err.hidden).toBe(false);
+    expect(err.textContent).toBe('OS keychain is locked');
+
+    view.send({ type: 'settingError', message: '<img src=x onerror=alert(1)>' });
+    expect(view.app().querySelector('img')).toBeNull();
+    expect(err.textContent).toContain('<img');
+
+    (view.app().querySelector('#btn-clear-token') as HTMLButtonElement).click();
+    expect(err.hidden).toBe(true);
+    expect(view.posted).toContainEqual({ type: 'clearSessionToken' });
   });
 });
