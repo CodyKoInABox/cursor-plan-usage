@@ -364,6 +364,7 @@ export function activate(context: vscode.ExtensionContext): void {
         pending = undefined;
         void runRefresh(p);
       } else {
+        provider.refreshSettled();
         armPoll();
       }
     }

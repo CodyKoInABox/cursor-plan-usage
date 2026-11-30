@@ -957,6 +957,9 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       onSettingSaved(msg);
     } else if (msg.type === 'settingError') {
       onSettingError(msg);
+    } else if (msg.type === 'refreshDone') {
+      const btn = document.getElementById('btn-refresh');
+      if (btn) btn.disabled = false;
     }
   });
 
