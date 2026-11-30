@@ -1,5 +1,5 @@
 import { normalizeThresholds } from './alerts';
-import { MAX_POLL_INTERVAL_SECONDS } from './poll';
+import { appliedPollIntervalSeconds, MAX_POLL_INTERVAL_SECONDS } from './poll';
 
 export const STATUS_BAR_MODES = [
   'absolute',
@@ -92,7 +92,7 @@ export function readSettings(
 ): PlanUsageSettings {
   const src = raw ?? {};
   return {
-    pollIntervalSeconds: readNonNegative(src.pollIntervalSeconds, 0),
+    pollIntervalSeconds: appliedPollIntervalSeconds(src.pollIntervalSeconds),
     refreshOnAiActivity: readBool(src.refreshOnAiActivity, true),
     statusBarMode: readMode(src.statusBarMode),
     alerts: readBool(src.alerts, true),
@@ -100,13 +100,6 @@ export function readSettings(
     monthlyBudgetPercent: readInRange(src.monthlyBudgetPercent, 0, 1000, 0),
     debug: readBool(src.debug, false),
   };
-}
-
-function readNonNegative(value: unknown, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return fallback;
-  }
-  return value === 0 ? 0 : value;
 }
 
 function readInRange(value: unknown, min: number, max: number, fallback: number): number {
