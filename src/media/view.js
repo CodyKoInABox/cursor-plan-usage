@@ -11,6 +11,8 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
   let page = 'usage';
   let lastKind = 'loading';
   let lastError;
+  /** Last string copied into the polite status region, so repeats stay quiet. */
+  let lastStatus = '';
   let settingsEpoch = 0;
   let writeSeq = 0;
   /** Last value posted for a field, so an unchanged blur does not write. */
@@ -379,12 +381,49 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     );
   }
 
+  function statusNode() {
+    let el = document.getElementById('live-status');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'live-status';
+    el.className = 'live-status';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.setAttribute('aria-atomic', 'true');
+    document.body.insertBefore(el, document.body.firstChild);
+    return el;
+  }
+
+  /** Page-level loading and errors only. Unchanged text is not written again. */
+  function announceStatus(text) {
+    const next = text || '';
+    if (next === lastStatus) return;
+    lastStatus = next;
+    const el = statusNode();
+    el.textContent = next;
+    el.dataset.rev = String((Number(el.dataset.rev) || 0) + 1);
+  }
+
+  function rememberStatus() {
+    const el = document.getElementById('live-status');
+    if (el) lastStatus = el.textContent || '';
+  }
+
+  function errorStatus(info) {
+    const parts = [];
+    if (info && info.title) parts.push(String(info.title));
+    parts.push(info && info.message ? String(info.message) : 'Unknown error');
+    if (info && info.hint) parts.push(String(info.hint));
+    return parts.join('. ');
+  }
+
   function renderLoading() {
     app.innerHTML =
       '<div class="page-bar">' +
       gearButton() +
       '</div>' +
       '<div class="state state-loading">Loading plan usage…</div>';
+    announceStatus('Loading plan usage…');
     bindGear();
   }
 
@@ -403,6 +442,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       hint +
       '</div>' +
       '<div class="actions"><button class="primary" id="btn-refresh" type="button">Refresh</button></div>';
+    announceStatus(errorStatus(info));
     bindRefresh();
     bindGear();
   }
@@ -515,6 +555,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       token +
       `</div>` +
       renderHistory(data.history);
+    announceStatus('');
     bindResetUsageSoFar();
     bindHistory();
     bindGear();
@@ -732,6 +773,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       backButton() +
       '</div>' +
       '<p class="subtitle" id="settings-loading">Loading settings…</p>';
+    announceStatus('Loading settings…');
     bindBack();
     focusPageTitle();
   }
@@ -755,7 +797,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const label = esc(field.label);
     const desc = esc(field.desc);
     const error =
-      '<p class="setting-error" id="' + errId + '" role="status" hidden></p>';
+      '<p class="setting-error" id="' + errId + '" role="status" aria-live="polite" hidden></p>';
     if (field.kind === 'bool') {
       const checked = settings[field.key] === true ? ' checked' : '';
       return (
@@ -826,9 +868,10 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       '<button type="button" id="btn-set-token" aria-describedby="desc-token">Set token</button>' +
       '<button type="button" id="btn-clear-token" aria-describedby="desc-token">Clear token</button>' +
       '</div>' +
-      '<p class="setting-error" id="err-session-token" role="status" hidden></p>' +
+      '<p class="setting-error" id="err-session-token" role="status" aria-live="polite" hidden></p>' +
       '</div>' +
       '</form>';
+    announceStatus('');
     bindSettingsForm();
     focusPageTitle();
   }
@@ -894,25 +937,30 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const el = document.getElementById('set-' + key);
     const err = document.getElementById('err-' + key);
     if (el) el.removeAttribute('aria-invalid');
-    if (err) {
+    if (err && !err.hidden) {
       err.textContent = '';
       err.hidden = true;
     }
   }
 
+  function showStatus(el, message) {
+    if (!el || (!el.hidden && el.textContent === message)) return;
+    el.textContent = message;
+    el.hidden = false;
+  }
+
   function showSessionTokenError(message) {
     const err = document.getElementById('err-session-token');
-    if (!err) return;
-    err.textContent =
+    const text =
       typeof message === 'string' && message.trim()
         ? message
         : 'Could not clear the session token.';
-    err.hidden = false;
+    showStatus(err, text);
   }
 
   function clearSessionTokenError() {
     const err = document.getElementById('err-session-token');
-    if (!err) return;
+    if (!err || err.hidden) return;
     err.textContent = '';
     err.hidden = true;
   }
@@ -957,13 +1005,12 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const el = document.getElementById('set-' + key);
     const err = document.getElementById('err-' + key);
     if (el) el.setAttribute('aria-invalid', 'true');
-    if (err) {
-      err.textContent =
-        typeof msg.message === 'string' && msg.message
-          ? msg.message
-          : 'Could not save this setting.';
-      err.hidden = false;
-    }
+    showStatus(
+      err,
+      typeof msg.message === 'string' && msg.message
+        ? msg.message
+        : 'Could not save this setting.'
+    );
   }
 
   function applyRefreshedAt(value) {
@@ -1018,6 +1065,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     }
   });
 
+  rememberStatus();
   renderLoading();
   vscode.postMessage({ type: 'ready' });
 })();
