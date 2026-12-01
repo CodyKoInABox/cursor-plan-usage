@@ -497,7 +497,9 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+summary:focus-visible,
+.projection:focus-visible {
   outline: 1px solid var(--vscode-focusBorder, var(--fg));
   outline-offset: 1px;
 }
@@ -621,4 +623,24 @@ h1:focus-visible {
 
 .setting-error[hidden] {
   display: none;
+}
+
+.live-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projection[data-tip]::after,
+  .bar::-webkit-progress-value {
+    transition: none;
+  }
 }

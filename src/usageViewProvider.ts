@@ -310,6 +310,7 @@ export class UsageViewProvider implements vscode.WebviewViewProvider {
   <title>Plan Usage</title>
 </head>
 <body>
+  <div id="live-status" class="live-status" role="status" aria-live="polite" aria-atomic="true">Loading plan usage…</div>
   <div id="app">
     <div class="state state-loading">Loading plan usage…</div>
   </div>
