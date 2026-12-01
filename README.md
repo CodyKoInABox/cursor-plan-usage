@@ -21,7 +21,7 @@ Open **Plan Usage** in the activity bar, or run **Plan Usage: Focus**.
 - **Sidebar** — Cursor Models and Other Models percents. Included plan spend (`$3.40 / $20.00 included`) appears under the plan name when both amounts are present. Each meter can show an end-of-cycle projection and a rough `%/h` estimate from the last hour.
 - **Status bar** — `CM n% · OM n%` for the billing cycle, or deltas for **Usage so far**, **Since last commit**, or **This branch**. If a git window is selected and that window is hidden, the chip falls back to the cycle totals.
 - **Billing cycle** — progress through the period and when it ends. The sidebar projects from 1% of the cycle onward. Budget alerts wait until 5%.
-- **Last hour** — plan percent over roughly the last hour. Samples are kept across reloads. A gap is marked when sampling paused while Cursor was closed or unfocused.
+- **Last hour** — plan percent over roughly the last hour. Samples are kept across reloads. If sampling paused while Cursor was closed or unfocused, the row is marked as an outdated sample.
 - **IDE session** — plan percent since this extension session started. It is not restored from disk.
 - **Usage so far** — resettable window stored in global state. A new billing cycle clears it and starts again from the new period.
 - **Since last commit** — plan percent while the working tree is dirty at the current HEAD. Hidden when the tree is clean. A new HEAD starts a new window.
@@ -46,7 +46,7 @@ Open **Plan Usage** in the activity bar, or run **Plan Usage: Focus**.
 | **Plan Usage: Export Usage (CSV)** | Save daily history (up to 35 days) as `date,cycle,cm_peak_percent,om_peak_percent`. No token or account data |
 | **Plan Usage: Copy Diagnostics** | Copy versions, platform, token origin and expiry (never the value), the last error kind, and recent debug lines when debug is on. Emails and tokens are redacted |
 
-There is no `sessionToken` setting. Use Set / Clear Session Token. A leftover `cursorPlanUsage.sessionToken` value is moved into SecretStorage once, then cleared.
+There is no `sessionToken` setting. Use Set / Clear Session Token. A leftover `cursorPlanUsage.sessionToken` setting is removed. If SecretStorage does not already hold an override, that value is copied there first.
 
 **Auth order:** SecretStorage override, if one is set; otherwise the token from Cursor’s local `state.vscdb`.
 
