@@ -2,7 +2,7 @@
   "name": "cursor-plan-usage",
   "displayName": "Cursor Plan Usage",
   "description": "Sidebar and status bar for Cursor plan usage: Cursor Models and Other Models, on-demand spend, and git-aware windows.",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "publisher": "CodyKoInABox",
   "license": "GPL-3.0-only",
   "icon": "resources/icon.png",
