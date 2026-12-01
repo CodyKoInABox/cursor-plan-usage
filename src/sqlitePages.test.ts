@@ -187,7 +187,25 @@ describe('readItemStrings', () => {
           readItemStrings(dbPath, ['cursorAuth/accessToken']).get('cursorAuth/accessToken')
         ).toBe('from-wal-only');
       } finally {
+        // sqlite3 still has the database, WAL, and shm open. kill() only
+        // requests termination; Windows refuses to delete those files until
+        // the process has exited and dropped the handles. A clean quit would
+        // checkpoint the WAL and hide the token this test just read.
         proc.kill();
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            reject(new Error('sqlite3 did not exit; the temp database is still locked'));
+          }, 5000);
+          const finish = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          if (proc.exitCode !== null || proc.signalCode !== null) {
+            finish();
+            return;
+          }
+          proc.once('exit', finish);
+        });
       }
     }
   );
