@@ -257,30 +257,46 @@
         <div class="section-intro reveal">
           <p class="kicker">Install</p>
           <h2>Install in Cursor</h2>
-          <p>Extensions tab, search, install. That’s it.</p>
+          <p>
+            In Cursor, open the Extensions view and search for
+            <strong>Cursor Plan Usage</strong>. That view installs from Open VSX.
+          </p>
         </div>
         <div class="install-body reveal">
           <img
             src="assets/install.png"
-            alt="Installing Cursor Plan Usage from the Extensions tab in Cursor"
+            alt="Installing Cursor Plan Usage from the Extensions view in Cursor"
             width="268"
             height="228"
             loading="lazy"
           />
           <div class="install-copy">
             <ol>
-              <li>Open Extensions</li>
-              <li>Search <strong>Cursor Plan Usage by CodyKoInABox</strong></li>
+              <li>Open the Extensions view</li>
+              <li>Search <strong>Cursor Plan Usage</strong></li>
               <li>Install</li>
             </ol>
             <p>
-              Also on
               <a
                 href="https://open-vsx.org/extension/CodyKoInABox/cursor-plan-usage"
                 target="_blank"
                 rel="noopener noreferrer"
                 >Open VSX</a
-              >.
+              >
+              lists
+              <strong>CodyKoInABox.cursor-plan-usage</strong>.
+              Download a <code>.vsix</code> from
+              <a
+                href="https://github.com/CodyKoInABox/cursor-plan-usage/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                >GitHub Releases</a
+              >
+              and run <strong>Extensions: Install from VSIX…</strong>.
+            </p>
+            <p>
+              Open <strong>Plan Usage</strong> in the activity bar, or run
+              <strong>Plan Usage: Focus</strong>.
             </p>
           </div>
         </div>
@@ -353,11 +369,25 @@
             instead of opening another dashboard.
           </p>
         </div>
+        <div class="note reveal" id="stability">
+          <h2>Stability</h2>
+          <p>
+            From 1.0.0, the commands and the
+            <code>cursorPlanUsage.*</code> settings are the stable surface. A
+            breaking change to them is deprecated first, written up in the
+            changelog, and not removed before the next minor release. Internal
+            modules, webview markup, and log output are not covered. That is a
+            working practice so callers are not surprised, not a freeze: the
+            project can still evolve.
+          </p>
+        </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <p>
+        1.0.0
+        ·
         <a
           href="https://github.com/CodyKoInABox/cursor-plan-usage"
           target="_blank"
@@ -377,6 +407,13 @@
           target="_blank"
           rel="noopener noreferrer"
           >Open VSX</a
+        >
+        ·
+        <a
+          href="https://github.com/CodyKoInABox/cursor-plan-usage/releases"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Releases</a
         >
         · Created by
         <a
