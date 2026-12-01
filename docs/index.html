@@ -6,7 +6,7 @@
     <title>Cursor Plan Usage</title>
     <meta
       name="description"
-      content="See how much of your Cursor plan you've used without leaving the editor. Live Cursor Models and Other Models meters, git-aware spend, budget and expiry alerts, a 14-day usage history, and a settings page."
+      content="See Cursor plan usage without leaving the editor. Version 1.0.0: a sidebar and the status bar show Cursor Models and Other Models percentages, on-demand spend, and git-aware windows."
     />
     <link rel="icon" href="assets/icon.png" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -60,9 +60,9 @@
           <h1 class="brand-hero">Cursor Plan Usage</h1>
           <p class="tagline">How much of your Cursor plan is gone?</p>
           <p class="lede">
-            Live Cursor Models and Other Models meters in your sidebar and
-            status bar, with the same numbers at the end of the cycle. Git-aware
-            windows show what a commit or a branch cost you. The gear opens
+            A sidebar and the status bar show Cursor Models and Other Models
+            percentages, on-demand spend, and git-aware windows. Included plan
+            spend sits under the plan name. The gear opens
             <a href="#settings">Settings</a> for polling, alerts, the status
             bar, and debug.
           </p>
@@ -113,15 +113,31 @@
             <h3>At a glance</h3>
             <ul>
               <li>
-                Cursor Models and Other Models meters, with the projected
-                end-of-cycle percent
+                Cursor Models and Other Models percents. Each meter can show
+                an end-of-cycle projection and a rough <code>%/h</code> from
+                the last hour
               </li>
               <li>
-                <strong>On-demand:</strong> spend against your cap, for example
-                <code>$3.40 / $20.00</code>, with what is left
+                Included plan spend under the plan name when both amounts are
+                present, for example <code>$3.40 / $20.00 included</code>
               </li>
-              <li>Status bar chip: <code>CM n% · OM n%</code></li>
-              <li>Billing cycle progress and reset time</li>
+              <li>
+                <strong>On-demand:</strong> spend beyond the plan against the
+                cap, with what is left. Shows <code>Off</code> when on-demand
+                is disabled, and spend only when the cap is unlimited. Hidden
+                when the usage response has no spend-limit block
+              </li>
+              <li>
+                Status bar: <code>CM n% · OM n%</code> for the billing cycle,
+                or deltas for <strong>Usage so far</strong>,
+                <strong>Since last commit</strong>, or
+                <strong>This branch</strong>. A hidden git window falls back to
+                the cycle totals
+              </li>
+              <li>
+                Billing cycle progress and when it ends. The sidebar projects
+                from 1% of the cycle onward
+              </li>
             </ul>
           </article>
 
@@ -130,16 +146,23 @@
             <h3>What it cost you</h3>
             <ul>
               <li>
-                <strong>Since last commit:</strong> plan % burned while the
-                tree is dirty. Resets on each commit
+                <strong>Since last commit:</strong> plan percent while the
+                working tree is dirty at the current HEAD. Hidden when the tree
+                is clean. A new HEAD starts a new window
               </li>
               <li>
-                <strong>This branch:</strong> pauses on <code>main</code> and
-                restores when you return
+                <strong>This branch:</strong> plan percent while a feature
+                branch is checked out. Time on other branches is left out and
+                restored when you come back. Hidden on the default branch, on a
+                detached HEAD, and while the default branch is still unknown
               </li>
               <li>
-                <strong>Usage so far:</strong> a resettable window that survives
-                reloads
+                <strong>Usage so far:</strong> a resettable window stored in
+                global state. A new billing cycle clears it
+              </li>
+              <li>
+                <strong>IDE session:</strong> plan percent since this extension
+                session started. It is not restored from disk
               </li>
             </ul>
           </article>
@@ -149,12 +172,19 @@
             <h3>Alerts that matter</h3>
             <ul>
               <li>
-                Warns at 80% and 95% by default, once per meter per cycle, including your on-demand cap
+                Warns at 80% and 95% by default, once per threshold per meter
+                per billing cycle (Cursor Models, Other Models, and a fixed
+                on-demand cap)
               </li>
               <li>
-                Optional monthly budget, warned when the projection passes it
+                Optional budget warning, once per cycle per meter, when the
+                end-of-cycle projection passes it. Budget alerts wait until 5%
+                of the cycle
               </li>
-              <li>Session token expiry warning 24h before it runs out</li>
+              <li>
+                With alerts on, a separate warning fires once in the last 24
+                hours before the session token expires
+              </li>
             </ul>
           </article>
 
@@ -162,14 +192,25 @@
             <p class="kicker">Below the meters</p>
             <h3>Dig deeper</h3>
             <ul>
-              <li>14-day usage history chart, collapsed under the meters</li>
               <li>
-                <strong>Export Usage (CSV):</strong> up to 35 days of daily
-                peaks
+                A collapsed chart of daily Cursor Models and Other Models gains
+                for the last 14 days. Daily peaks are kept for 35 days
               </li>
               <li>
-                <strong>Copy Diagnostics:</strong> versions and token status
-                for bug reports. Never the token, emails redacted
+                <strong>Export Usage (CSV):</strong>
+                <code>date,cycle,cm_peak_percent,om_peak_percent</code> for up
+                to 35 days. No token or account data
+              </li>
+              <li>
+                <strong>Copy Diagnostics:</strong> versions, platform, token
+                origin and expiry (never the value), the last error kind, and
+                recent debug lines when debug is on. Emails and tokens are
+                redacted
+              </li>
+              <li>
+                <strong>Last hour:</strong> samples are kept across reloads. If
+                sampling paused while Cursor was closed or unfocused, the row
+                is marked as an outdated sample
               </li>
             </ul>
           </article>
@@ -179,26 +220,30 @@
             <h3>Settings</h3>
             <ul>
               <li>
-                Gear at the top right of the sidebar, the gear on the view
-                title, or <strong>Plan Usage: Open Settings</strong>. Back
-                returns to the meters
+                Gear in the sidebar header and on the view title, or
+                <strong>Plan Usage: Open Settings</strong>. Back returns to the
+                meters. It reads your values when it opens and saves each
+                change to user settings
               </li>
               <li>
-                Poll interval, refresh on AI activity, status bar, alerts,
-                thresholds, monthly budget, and debug. Each change saves to
-                your user settings
+                Covers every <code>cursorPlanUsage.*</code> setting except
+                <code>apiBaseUrl</code>: poll interval, refresh on AI activity,
+                status bar, alerts, thresholds, monthly budget, and debug
               </li>
               <li>
-                <strong>Set token</strong> and <strong>Clear token</strong> run
-                the session token commands. API base URL stays in Cursor’s
-                Settings editor and only accepts https://api2.cursor.sh
+                <strong>Set Session Token</strong> and
+                <strong>Clear Session Token</strong> store the override in
+                SecretStorage, not <code>settings.json</code>.
+                <code>apiBaseUrl</code> stays in the Cursor Settings editor and
+                only accepts <code>https://api2.cursor.sh</code>
               </li>
             </ul>
           </article>
         </div>
 
         <div class="perks reveal" aria-label="Also included">
-          <span class="perk">Session deltas</span>
+          <span class="perk">Last hour</span>
+          <span class="perk">IDE session</span>
           <span class="perk">Smart refresh, pauses when Cursor is unfocused</span>
           <span class="perk">Adaptive polling</span>
           <span class="perk">No telemetry</span>
@@ -209,7 +254,12 @@
         <div class="section-intro reveal">
           <p class="kicker">Command palette</p>
           <h2>Everything runs from Ctrl/Cmd+Shift+P</h2>
-          <p>Type <code>Plan Usage</code> to see them all.</p>
+          <p>
+            Type <code>Plan Usage</code> to see them all. There is no
+            <code>sessionToken</code> setting. Use
+            <strong>Set Session Token</strong> and
+            <strong>Clear Session Token</strong>.
+          </p>
         </div>
         <div class="table-wrap reveal">
           <table class="cmd-table">
@@ -222,31 +272,44 @@
             <tbody>
               <tr>
                 <td><code>Plan Usage: Focus</code></td>
-                <td>Open the sidebar</td>
+                <td>Open the Plan Usage sidebar</td>
               </tr>
               <tr>
                 <td><code>Plan Usage: Refresh</code></td>
-                <td>Force a usage refresh now</td>
+                <td>Fetch usage again, ignoring the usual gap between requests</td>
               </tr>
               <tr>
                 <td><code>Plan Usage: Open Settings</code></td>
-                <td>Open the Settings page in the sidebar</td>
-              </tr>
-              <tr>
-                <td><code>Plan Usage: Export Usage (CSV)</code></td>
-                <td>Save the daily history as a CSV file</td>
-              </tr>
-              <tr>
-                <td><code>Plan Usage: Copy Diagnostics</code></td>
-                <td>Copy a redacted report for bug reports</td>
+                <td>Open the settings page in the sidebar</td>
               </tr>
               <tr>
                 <td><code>Plan Usage: Set Session Token</code></td>
-                <td>Override Cursor's local token with your own JWT</td>
+                <td>
+                  Store a WorkosCursorSessionToken (<code>user_…::eyJ…</code>)
+                  or JWT in SecretStorage. While set, it overrides the token
+                  from Cursor’s local database. It is not written to
+                  <code>settings.json</code>
+                </td>
               </tr>
               <tr>
                 <td><code>Plan Usage: Clear Session Token</code></td>
-                <td>Remove the override and use Cursor's local token again</td>
+                <td>Remove that override and use Cursor’s local database again</td>
+              </tr>
+              <tr>
+                <td><code>Plan Usage: Export Usage (CSV)</code></td>
+                <td>
+                  Save daily history (up to 35 days) as
+                  <code>date,cycle,cm_peak_percent,om_peak_percent</code>. No
+                  token or account data
+                </td>
+              </tr>
+              <tr>
+                <td><code>Plan Usage: Copy Diagnostics</code></td>
+                <td>
+                  Copy versions, platform, token origin and expiry (never the
+                  value), the last error kind, and recent debug lines when
+                  debug is on. Emails and tokens are redacted
+                </td>
               </tr>
             </tbody>
           </table>
@@ -257,30 +320,46 @@
         <div class="section-intro reveal">
           <p class="kicker">Install</p>
           <h2>Install in Cursor</h2>
-          <p>Extensions tab, search, install. That’s it.</p>
+          <p>
+            In Cursor, open the Extensions view and search for
+            <strong>Cursor Plan Usage</strong>. That view installs from Open VSX.
+          </p>
         </div>
         <div class="install-body reveal">
           <img
             src="assets/install.png"
-            alt="Installing Cursor Plan Usage from the Extensions tab in Cursor"
+            alt="Installing Cursor Plan Usage from the Extensions view in Cursor"
             width="268"
             height="228"
             loading="lazy"
           />
           <div class="install-copy">
             <ol>
-              <li>Open Extensions</li>
-              <li>Search <strong>Cursor Plan Usage by CodyKoInABox</strong></li>
+              <li>Open the Extensions view</li>
+              <li>Search <strong>Cursor Plan Usage</strong></li>
               <li>Install</li>
             </ol>
             <p>
-              Also on
               <a
                 href="https://open-vsx.org/extension/CodyKoInABox/cursor-plan-usage"
                 target="_blank"
                 rel="noopener noreferrer"
                 >Open VSX</a
-              >.
+              >
+              lists
+              <strong>CodyKoInABox.cursor-plan-usage</strong>.
+              Download a <code>.vsix</code> from
+              <a
+                href="https://github.com/CodyKoInABox/cursor-plan-usage/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                >GitHub Releases</a
+              >
+              and run <strong>Extensions: Install from VSIX…</strong>.
+            </p>
+            <p>
+              Open <strong>Plan Usage</strong> in the activity bar, or run
+              <strong>Plan Usage: Focus</strong>.
             </p>
           </div>
         </div>
@@ -333,24 +412,40 @@
         <div class="note reveal">
           <h2>Privacy</h2>
           <p>
-            Your access token stays on your machine and is never written to
-            disk by the extension. <strong>No telemetry.</strong> The only
-            network call is the usage request to Cursor’s API at
-            api2.cursor.sh.
+            The session token is resolved in memory. This extension does not
+            put it in <code>settings.json</code>, logs, or the sidebar.
+            <strong>No telemetry.</strong> The only network calls are dashboard
+            requests to <code>https://api2.cursor.sh</code>. Any other host is
+            refused before the token is attached.
           </p>
         </div>
         <div class="note reveal">
           <h2>Lightweight</h2>
           <p>
-            Smart refresh pauses when Cursor is unfocused and avoids unnecessary
-            background work.
+            Refresh runs when the window gains focus, on a timer while Cursor
+            is focused, and when <code>~/.cursor/ai-tracking</code> updates.
+            The timer pauses while Cursor is unfocused. A usage request that
+            does not finish is aborted after 15 seconds.
           </p>
         </div>
         <div class="note reveal">
           <h2>Native to Cursor</h2>
           <p>
-            Lives in the sidebar and status bar, using Cursor’s existing UI
-            instead of opening another dashboard.
+            Built for Cursor. It stays on the local machine, including in
+            Remote SSH and WSL windows, and lives in the sidebar and status
+            bar instead of opening another dashboard.
+          </p>
+        </div>
+        <div class="note reveal" id="stability">
+          <h2>Stability</h2>
+          <p>
+            From 1.0.0, the commands and the
+            <code>cursorPlanUsage.*</code> settings are the stable surface. A
+            breaking change to them is deprecated first, written up in the
+            changelog, and not removed before the next minor release. Internal
+            modules, webview markup, and log output are not covered. That is a
+            working practice so callers are not surprised, not a freeze: the
+            project can still evolve.
           </p>
         </div>
       </section>
@@ -358,6 +453,8 @@
 
     <footer class="site-footer">
       <p>
+        1.0.0
+        ·
         <a
           href="https://github.com/CodyKoInABox/cursor-plan-usage"
           target="_blank"
@@ -377,6 +474,13 @@
           target="_blank"
           rel="noopener noreferrer"
           >Open VSX</a
+        >
+        ·
+        <a
+          href="https://github.com/CodyKoInABox/cursor-plan-usage/releases"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Releases</a
         >
         · Created by
         <a
