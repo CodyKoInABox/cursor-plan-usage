@@ -72,6 +72,19 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
   }
 
   /**
+   * Native progress already maps to progressbar. The explicit role and values
+   * keep the name, now, min, and max together when the bar is styled away.
+   */
+  function meterHtml(barClass, value, label) {
+    const now = clampPct(value);
+    return (
+      `<progress class="bar bar-${esc(barClass)}" max="100" value="${now}" ` +
+      `role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${now}" ` +
+      `aria-label="${esc(label)}">${esc(fmtPercent(now))}</progress>`
+    );
+  }
+
+  /**
    * Burn-rate line from the last hour (src/burnRate.ts). It is an estimate:
    * the rate can change quickly, so the copy says so.
    */
@@ -101,13 +114,20 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
           `</p>`
         : '';
     const burnHtml = renderBurn(burn);
+    const meterLabel =
+      projected != null
+        ? `${title}: ${fmtPercent(used)} used, ~${fmtPercent(projected)} projected`
+        : `${title}: ${fmtPercent(used)} used`;
+    const meter = meterHtml(barClass, used, meterLabel);
+    // The ghost is decorative. The progress element keeps the accessible name
+    // so the meter stays a progressbar instead of one flattened image.
     const barHtml =
       projClamp != null
-        ? `<div class="bar-stack" role="img" aria-label="${esc(title)}: ${esc(fmtPercent(used))} used, ~${esc(fmtPercent(projected))} projected">` +
-          `<div class="bar-ghost bar-ghost-${esc(barClass)}" style="width:${projClamp}%"></div>` +
-          `<progress class="bar bar-${esc(barClass)}" max="100" value="${used}">${esc(fmtPercent(used))}</progress>` +
+        ? `<div class="bar-stack">` +
+          `<div class="bar-ghost bar-ghost-${esc(barClass)}" style="width:${projClamp}%" aria-hidden="true"></div>` +
+          meter +
           `</div>`
-        : `<progress class="bar bar-${esc(barClass)}" max="100" value="${used}">${esc(fmtPercent(used))}</progress>`;
+        : meter;
 
     return (
       `<section class="section">` +
@@ -135,7 +155,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     const v = onDemandView(od);
     const bar =
       v.barPct != null
-        ? `<progress class="bar bar-ondemand" max="100" value="${v.barPct}" aria-label="On-demand: ${esc(v.headline)}">${esc(fmtPercent(v.barPct))}</progress>`
+        ? meterHtml('ondemand', v.barPct, `On-demand: ${v.headline}`)
         : '';
     return (
       `<hr class="divider" />` +
@@ -416,7 +436,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
           `<span class="cycle-progress-label">Cycle progress</span>` +
           `<span class="cycle-progress-pct">${esc(fmtPercent(cyclePct))}</span>` +
           `</div>` +
-          `<progress class="bar bar-cycle" max="100" value="${cyclePct}" aria-label="Billing cycle progress">${esc(fmtPercent(cyclePct))}</progress>` +
+          meterHtml('cycle', cyclePct, 'Billing cycle progress') +
           `</div>`
         : '';
     const resetText = fmtResetIn(data.billingCycleEnd);
