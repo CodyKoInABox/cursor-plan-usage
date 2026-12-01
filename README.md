@@ -99,9 +99,13 @@ Windows is the platform exercised on real installs. macOS and Linux database pat
 
 Usage comes from Cursor’s Connect-RPC dashboard methods (`GetCurrentPeriodUsage`, `GetPlanInfo`). Those endpoints are unofficial and can change.
 
+## Stability
+
+From 1.0.0, the commands and the `cursorPlanUsage.*` settings are the stable surface. A breaking change to them is deprecated first, written up in [CHANGELOG.md](CHANGELOG.md), and not removed before the next minor release. Internal modules, webview markup, and log output are not covered. That is a working practice so callers are not surprised, not a freeze: the project can still evolve.
+
 ## Contributing
 
-Issues and pull requests: [github.com/CodyKoInABox/cursor-plan-usage](https://github.com/CodyKoInABox/cursor-plan-usage).
+Issues and pull requests: [github.com/CodyKoInABox/cursor-plan-usage](https://github.com/CodyKoInABox/cursor-plan-usage). Commands and `cursorPlanUsage.*` settings follow [Stability](#stability).
 
 ```bash
 npm ci
