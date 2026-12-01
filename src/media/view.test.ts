@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildSync } from 'esbuild';
 import { JSDOM } from 'jsdom';
@@ -789,5 +790,350 @@ describe('settings page', () => {
     (view.app().querySelector('#btn-clear-token') as HTMLButtonElement).click();
     expect(err.hidden).toBe(true);
     expect(view.posted).toContainEqual({ type: 'clearSessionToken' });
+  });
+});
+
+function tabbable(root: ParentNode): HTMLElement[] {
+  return Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'button, input, select, textarea, summary, a[href], [tabindex]'
+    )
+  ).filter((el) => el.getAttribute('tabindex') !== '-1' && !el.hasAttribute('disabled'));
+}
+
+function tabName(el: HTMLElement): string {
+  if (el.id) return '#' + el.id;
+  if (el.tagName === 'SUMMARY') return 'summary';
+  return el.className;
+}
+
+describe('accessibility', () => {
+  it('exposes every meter as a named progressbar', () => {
+    const view = mount();
+    view.send({
+      type: 'usageData',
+      data: usage({
+        onDemand: { mode: 'fixed', usedCents: 340, limitCents: 2000 },
+      }),
+    });
+
+    const bars = Array.from(view.app().querySelectorAll('progress'));
+    expect(bars.length).toBe(4);
+    for (const bar of bars) {
+      expect(bar.getAttribute('role')).toBe('progressbar');
+      expect(bar.getAttribute('aria-valuemin')).toBe('0');
+      expect(bar.getAttribute('aria-valuemax')).toBe('100');
+      expect(bar.getAttribute('aria-valuenow')).toBe(bar.getAttribute('value'));
+      expect(bar.getAttribute('aria-label')?.length).toBeGreaterThan(0);
+      expect(bar.closest('[role="img"]')).toBeNull();
+    }
+
+    const cursor = view.app().querySelector('progress.bar-cursor')!;
+    expect(cursor.getAttribute('aria-label')).toContain('Cursor Models: 28.5% used');
+    expect(cursor.getAttribute('aria-label')).toContain('projected');
+    expect(view.app().querySelector('.bar-ghost')?.getAttribute('aria-hidden')).toBe('true');
+    expect(view.app().querySelector('.bar-stack')?.getAttribute('role')).toBeNull();
+
+    const other = view.app().querySelector('progress.bar-other')!;
+    expect(other.getAttribute('aria-label')).toContain('Other Models: 40% used');
+
+    const demand = view.app().querySelector('progress.bar-ondemand')!;
+    expect(demand.getAttribute('aria-label')).toBe('On-demand: $3.40 / $20.00');
+    expect(demand.getAttribute('aria-valuenow')).toBe('17');
+
+    const cycle = view.app().querySelector('progress.bar-cycle')!;
+    expect(cycle.getAttribute('aria-label')).toBe('Billing cycle progress');
+  });
+
+  it('leaves the projection out of the meter name early in the cycle', () => {
+    const view = mount();
+    const now = Date.now();
+    view.send({
+      type: 'usageData',
+      data: usage({
+        billingCycleStart: new Date(now - 60 * 60 * 1000).toISOString(),
+        billingCycleEnd: new Date(now + 1000 * 60 * 60 * 1000).toISOString(),
+      }),
+    });
+
+    expect(view.app().querySelector('progress.bar-cursor')?.getAttribute('aria-label')).toBe(
+      'Cursor Models: 28.5% used'
+    );
+    expect(view.app().querySelector('.bar-stack')).toBeNull();
+  });
+
+  it('keeps gear, Back, and settings fields in tab order with names', () => {
+    const view = mount();
+    const gear = view.app().querySelector('#btn-settings') as HTMLButtonElement;
+    expect(gear.getAttribute('aria-label')).toBe('Settings');
+    expect(gear.tabIndex).toBe(0);
+    expect(tabbable(view.app()).map(tabName)).toEqual(['#btn-settings']);
+
+    view.send({
+      type: 'usageData',
+      data: usage({
+        burn: {
+          auto: { ratePerHour: 1.2, limitAtMs: Date.now() + 60 * 60 * 1000, afterReset: false },
+          api: { ratePerHour: 0.4, limitAtMs: Date.now() + 2 * 60 * 60 * 1000, afterReset: true },
+        },
+        usageSoFar: {
+          autoPercentDelta: 1,
+          apiPercentDelta: 2,
+          since: new Date().toISOString(),
+        },
+        onDemand: { mode: 'fixed', usedCents: 340, limitCents: 2000 },
+        history: history(),
+      }),
+    });
+    expect(tabbable(view.app()).map(tabName)).toEqual([
+      '#btn-settings',
+      'projection',
+      'projection projection-burn',
+      'projection',
+      'projection projection-burn',
+      '#btn-reset-usage-so-far',
+      'summary',
+    ]);
+
+    view.send({
+      type: 'error',
+      error: { kind: 'no_token', title: 'No token found', message: 'Sign in' },
+    });
+    expect(tabbable(view.app()).map(tabName)).toEqual(['#btn-settings', '#btn-refresh']);
+
+    view.send({ type: 'openSettings' });
+    const back = view.app().querySelector('#btn-back') as HTMLButtonElement;
+    expect(back.getAttribute('aria-label')).toBe('Back to plan usage');
+    expect(back.textContent).toBe('Back');
+    expect(back.tabIndex).toBe(0);
+    expect(view.app().querySelector('#page-title')?.getAttribute('tabindex')).toBe('-1');
+    expect(tabbable(view.app()).map(tabName)).toEqual(['#btn-back']);
+
+    view.send({ type: 'settingsData', requestId: 1, settings: fullSettings() });
+    const app = view.app();
+    expect(tabbable(app).map(tabName)).toEqual([
+      '#btn-back',
+      '#set-pollIntervalSeconds',
+      '#set-refreshOnAiActivity',
+      '#set-statusBarMode',
+      '#set-alerts',
+      '#set-alertThresholds',
+      '#set-monthlyBudgetPercent',
+      '#set-debug',
+      '#btn-set-token',
+      '#btn-clear-token',
+    ]);
+
+    for (const el of app.querySelectorAll('input, select, textarea')) {
+      const label = app.querySelector(`label[for="${el.id}"]`);
+      expect(label?.textContent?.trim().length).toBeGreaterThan(0);
+    }
+    expect(app.querySelector('#settings-form')?.getAttribute('aria-labelledby')).toBe('page-title');
+    expect(app.querySelector('[role="group"]')?.getAttribute('aria-labelledby')).toBe(
+      'session-token-label'
+    );
+    expect(app.querySelector('#btn-set-token')?.getAttribute('aria-describedby')).toBe('desc-token');
+    expect(app.querySelector('#err-pollIntervalSeconds')?.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('announces loading and errors once, and stays quiet on usage updates', () => {
+    const view = mount();
+    const region = view.dom.window.document.getElementById('live-status')!;
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    expect(region.getAttribute('aria-atomic')).toBe('true');
+    expect(region.textContent).toBe('Loading plan usage…');
+    const loadingRev = region.dataset.rev;
+
+    view.send({ type: 'loading' });
+    expect(region.dataset.rev).toBe(loadingRev);
+    expect(view.app().querySelector('.state-loading')?.hasAttribute('aria-live')).toBe(false);
+
+    view.send({ type: 'usageData', data: usage({ autoPercentUsed: 10 }) });
+    expect(region.textContent).toBe('');
+    const quiet = region.dataset.rev;
+    expect(quiet).not.toBe(loadingRev);
+
+    view.send({ type: 'usageData', data: usage({ autoPercentUsed: 80 }) });
+    view.send({ type: 'refreshedAt', refreshedAt: new Date().toISOString() });
+    expect(region.dataset.rev).toBe(quiet);
+    expect(region.textContent).toBe('');
+    expect(view.app().querySelector('#refreshed-value')?.hasAttribute('aria-live')).toBe(false);
+    expect(view.app().querySelector('#reset-countdown')?.hasAttribute('aria-live')).toBe(false);
+
+    view.send({
+      type: 'error',
+      error: {
+        kind: 'no_token',
+        title: 'No token found',
+        message: 'Sign in',
+        hint: 'Set a token',
+      },
+    });
+    expect(region.textContent).toBe('No token found. Sign in. Set a token');
+    expect(view.app().querySelector('.state-error')?.hasAttribute('aria-live')).toBe(false);
+    const errorRev = region.dataset.rev;
+
+    view.send({
+      type: 'error',
+      error: {
+        kind: 'no_token',
+        title: 'No token found',
+        message: 'Sign in',
+        hint: 'Set a token',
+      },
+    });
+    expect(region.dataset.rev).toBe(errorRev);
+
+    view.send({
+      type: 'error',
+      error: { kind: 'no_token', title: 'No token found', message: 'Try again' },
+    });
+    expect(region.textContent).toBe('No token found. Try again');
+    expect(region.dataset.rev).not.toBe(errorRev);
+  });
+
+  it('does not repeat a setting error that is already showing', () => {
+    const view = mount();
+    const requestId = clickSettings(view);
+    view.send({ type: 'settingsData', requestId, settings: fullSettings() });
+    const region = view.dom.window.document.getElementById('live-status')!;
+    const quiet = region.dataset.rev;
+    expect(region.textContent).toBe('');
+
+    const win = view.dom.window;
+    const poll = view.app().querySelector('#set-pollIntervalSeconds') as HTMLInputElement;
+    poll.value = '-5';
+    poll.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const update = view.posted.at(-1) as { requestId: number };
+    const message = 'Poll interval must be a number from 0 to 2147483.';
+    view.send({
+      type: 'settingError',
+      requestId: update.requestId,
+      key: 'pollIntervalSeconds',
+      message,
+    });
+
+    const err = view.app().querySelector('#err-pollIntervalSeconds') as HTMLElement;
+    expect(err.hidden).toBe(false);
+    expect(err.textContent).toBe(message);
+    expect(region.dataset.rev).toBe(quiet);
+
+    const desc = Object.getOwnPropertyDescriptor(win.Node.prototype, 'textContent')!;
+    let writes = 0;
+    Object.defineProperty(err, 'textContent', {
+      configurable: true,
+      get() {
+        return desc.get!.call(this);
+      },
+      set(value: string) {
+        writes += 1;
+        desc.set!.call(this, value);
+      },
+    });
+
+    view.send({
+      type: 'settingError',
+      requestId: update.requestId,
+      key: 'pollIntervalSeconds',
+      message,
+    });
+    expect(writes).toBe(0);
+    expect(err.textContent).toBe(message);
+
+    poll.dispatchEvent(new win.Event('input', { bubbles: true }));
+    expect(writes).toBe(1);
+    expect(err.hidden).toBe(true);
+    poll.dispatchEvent(new win.Event('input', { bubbles: true }));
+    expect(writes).toBe(1);
+    expect(region.dataset.rev).toBe(quiet);
+  });
+});
+
+/** WCAG 2.1 relative luminance and contrast for opaque sRGB hex colors. */
+function luminance(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return (
+    0.2126 * lin((n >> 16) & 255) +
+    0.7152 * lin((n >> 8) & 255) +
+    0.0722 * lin(n & 255)
+  );
+}
+
+function contrast(fg: string, bg: string): number {
+  const a = luminance(fg);
+  const b = luminance(bg);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/** color-mix(in srgb) mixes in gamma-encoded sRGB, matching the stylesheet. */
+function mixSrgb(fg: string, bg: string, weight: number): string {
+  const f = parseInt(fg.slice(1), 16);
+  const b = parseInt(bg.slice(1), 16);
+  const ch = (shift: number) =>
+    Math.round((((f >> shift) & 255) * weight) + (((b >> shift) & 255) * (1 - weight)));
+  return (
+    '#' +
+    ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')
+  );
+}
+
+describe('contrast of literal meter text', () => {
+  it('checks badge text against the stylesheet fallback and white', () => {
+    const css = readFileSync(join(__dirname, 'view.css'), 'utf8');
+    expect(css).toContain('prefers-reduced-motion: reduce');
+    expect(css).toContain('summary:focus-visible');
+    expect(css).toContain('.projection:focus-visible');
+    expect(css).toContain('var(--vscode-focusBorder, var(--fg))');
+
+    const hex = (name: string) => {
+      const match = css.match(
+        new RegExp(`--${name}\\s*:\\s*(?:var\\([^)]*?\\s*,\\s*)?(#[0-9a-fA-F]{6})`)
+      );
+      expect(match, name).not.toBeNull();
+      return match![1].toLowerCase();
+    };
+    const badge = (className: string, varName: string) => {
+      const block = css.match(new RegExp(`\\.${className}\\s*\\{[^}]*\\}`));
+      expect(block, className).not.toBeNull();
+      expect(block![0]).toMatch(new RegExp(`color:\\s*var\\(--${varName}\\)`));
+      const mix = block![0].match(
+        new RegExp(`color-mix\\(in srgb, var\\(--${varName}\\)\\s+(\\d+)%`)
+      );
+      expect(mix, className).not.toBeNull();
+      return { color: hex(varName), weight: Number(mix![1]) / 100 };
+    };
+
+    // #1e1e1e is the only opaque backdrop in this file. White is the light extreme
+    // for the same 18% tint, because the page background itself is a theme color.
+    expect(css.toLowerCase()).toContain('#1e1e1e');
+    const cm = badge('window-stat-cm', 'bar-cursor');
+    const om = badge('window-stat-om', 'bar-other');
+    const pairs = [
+      ['window-stat-cm on #1e1e1e', cm.color, mixSrgb(cm.color, '#1e1e1e', cm.weight)],
+      ['window-stat-cm on #ffffff', cm.color, mixSrgb(cm.color, '#ffffff', cm.weight)],
+      ['window-stat-om on #1e1e1e', om.color, mixSrgb(om.color, '#1e1e1e', om.weight)],
+      ['window-stat-om on #ffffff', om.color, mixSrgb(om.color, '#ffffff', om.weight)],
+    ] as const;
+
+    const failing = pairs
+      .filter(([, fg, bg]) => contrast(fg, bg) < 4.5)
+      .map(([name]) => name)
+      .sort();
+    // These tokens are also the meter fills. Darkening only the badge text would
+    // still change the chips for everyone, so the misses stay as findings.
+    expect(failing).toEqual(
+      [
+        'window-stat-cm on #1e1e1e',
+        'window-stat-cm on #ffffff',
+        'window-stat-om on #ffffff',
+      ].sort()
+    );
+    for (const [name, fg, bg] of pairs) {
+      if (!failing.includes(name)) expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
