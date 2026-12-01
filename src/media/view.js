@@ -678,6 +678,12 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     );
   }
 
+  function backButton() {
+    return (
+      '<button type="button" class="btn-back" id="btn-back" title="Back to plan usage" aria-label="Back to plan usage">Back</button>'
+    );
+  }
+
   function bindGear() {
     const btn = document.getElementById('btn-settings');
     if (!btn) return;
@@ -723,7 +729,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     app.innerHTML =
       '<div class="header header-row">' +
       '<h1 id="page-title" tabindex="-1">Settings</h1>' +
-      '<button type="button" class="btn-back" id="btn-back" title="Back to plan usage">Back</button>' +
+      backButton() +
       '</div>' +
       '<p class="subtitle" id="settings-loading">Loading settings…</p>';
     bindBack();
@@ -807,18 +813,18 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
     app.innerHTML =
       '<div class="header header-row">' +
       '<h1 id="page-title" tabindex="-1">Settings</h1>' +
-      '<button type="button" class="btn-back" id="btn-back" title="Back to plan usage">Back</button>' +
+      backButton() +
       '</div>' +
       '<p class="subtitle">Changes save to your user settings.</p>' +
       '<form id="settings-form" class="settings-form" autocomplete="off" aria-labelledby="page-title">' +
       fields +
       '<hr class="divider" />' +
-      '<div class="setting">' +
+      '<div class="setting" role="group" aria-labelledby="session-token-label">' +
       '<span class="setting-label" id="session-token-label">Session token</span>' +
       '<p class="subtitle" id="desc-token">Optional override in Secret Storage. Otherwise the token comes from Cursor\'s local DB.</p>' +
       '<div class="actions">' +
-      '<button type="button" id="btn-set-token">Set token</button>' +
-      '<button type="button" id="btn-clear-token">Clear token</button>' +
+      '<button type="button" id="btn-set-token" aria-describedby="desc-token">Set token</button>' +
+      '<button type="button" id="btn-clear-token" aria-describedby="desc-token">Clear token</button>' +
       '</div>' +
       '<p class="setting-error" id="err-session-token" role="status" hidden></p>' +
       '</div>' +
