@@ -27,6 +27,18 @@ afterEach(() => {
   }
 });
 
+/**
+ * One transaction. Each autocommit insert fsyncs the file, and hundreds of
+ * those exceed Vitest's 5s limit on the Windows CI runner.
+ */
+function insertRows(db: Database, rows: Array<[string, string]>): void {
+  db.exec('BEGIN');
+  for (const [key, value] of rows) {
+    db.run('INSERT INTO ItemTable (key, value) VALUES (?, ?)', [key, value]);
+  }
+  db.exec('COMMIT');
+}
+
 function wasmDb(rows: Array<[string, string]>): string {
   const dir = mkdtempSync(join(tmpdir(), 'cursor-plan-usage-'));
   dirs.push(dir);
@@ -34,9 +46,7 @@ function wasmDb(rows: Array<[string, string]>): string {
   const db = new Database(dbPath);
   try {
     db.exec('CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)');
-    for (const [key, value] of rows) {
-      db.run('INSERT INTO ItemTable (key, value) VALUES (?, ?)', [key, value]);
-    }
+    insertRows(db, rows);
   } finally {
     db.close();
   }
@@ -88,13 +98,11 @@ describe('readItemStrings', () => {
     const db = new Database(dbPath);
     try {
       db.exec('CREATE TABLE ItemTable (key TEXT, value BLOB)');
-      db.run('INSERT INTO ItemTable (key, value) VALUES (?, ?)', [
-        'cursorAuth/accessToken',
-        'no-index-token',
-      ]);
+      const rows: Array<[string, string]> = [['cursorAuth/accessToken', 'no-index-token']];
       for (let i = 0; i < 400; i++) {
-        db.run('INSERT INTO ItemTable (key, value) VALUES (?, ?)', [`pad/${i}`, 'x']);
+        rows.push([`pad/${i}`, 'x']);
       }
+      insertRows(db, rows);
     } finally {
       db.close();
     }
