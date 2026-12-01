@@ -15,8 +15,12 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, test, and build
-    runs-on: ubuntu-24.04
+    name: Typecheck, test, and build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
 
     steps:
