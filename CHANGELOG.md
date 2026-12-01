@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0
+
+### Changes
+
+- CI verifies on Windows as well as Ubuntu. Ubuntu keeps the required check name. The WAL sidecar test reads a token from a database sqlite3 wrote and left only in the sidecar, and it now waits until that process exits before deleting the temp directory, so Windows no longer fails the cleanup with EPERM (#121)
+- SQLite page fixtures used by that reader commit in one transaction, so the interior-page and unindexed tests finish within the Windows time limit (#123)
+- `docs/` is left out of the VSIX. The package is the extension, not the website (#121)
+- The debug-only Probe Daily Usage command is removed. `GetAggregatedUsageEvents` can match spend for a single window, but each response is one model aggregate in cents, not a 14-day series of auto/api percents, so it cannot fill the history chart (#123)
+
+### Accessibility
+
+- Usage meters expose a progress bar name, value, min, and max, and the projection ghost stays decorative. Back is named for where it returns, and the session-token actions sit in a named group. Loading and errors update one polite live region only when the text changes. Focus uses the theme ring, and transitions stop when reduced motion is requested. The sidebar looks the same (#122)
+
+### Docs
+
+- README rewritten in English from the current source: install, features, settings, commands, how the session token is read, and troubleshooting. Stale 0.3.x notes are removed. The last-hour row is an outdated sample when sampling paused, and a leftover `sessionToken` setting is copied into SecretStorage only when no override is already stored (#125)
+- Marketplace description and keywords cover the status bar, on-demand spend, and git-aware windows (#125)
+- From 1.0.0, commands and `cursorPlanUsage.*` settings are the stable surface. A breaking change is deprecated in this changelog and kept until the next minor release. Internals, webview markup, and logs are not covered (#125)
+
+### Known limitations
+
+- History starts recording at installation. Days before that are not backfilled (#123)
+
 ## 0.9.0
 
 ### Features
