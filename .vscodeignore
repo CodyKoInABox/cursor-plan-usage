@@ -2,6 +2,7 @@
 .vscode-test/**
 .github/**
 src/**
+docs/**
 node_modules/**
 **/*.map
 **/*.ts
