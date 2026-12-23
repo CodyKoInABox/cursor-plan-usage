@@ -20,14 +20,14 @@ export function debugEnabled(): boolean {
 }
 
 /**
- * Append one line to the "Cursor Plan Usage" output channel when
+ * Append one line to the "Cursor Plan Usage (Grok Build)" output channel when
  * cursorPlanUsage.debug is on. Pass statuses, kinds, and timings only.
  */
 export function debugLog(message: string): void {
   if (!debugEnabled()) {
     return;
   }
-  channel ??= vscode.window.createOutputChannel('Cursor Plan Usage');
+  channel ??= vscode.window.createOutputChannel('Cursor Plan Usage (Grok Build)');
   const line = `[${new Date().toISOString()}] ${redactSecrets(message)}`;
   channel.appendLine(line);
   recentLines.push(line);

@@ -146,7 +146,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
   }
 
   const ONDEMAND_TIP =
-    'Spend beyond your plan, capped by the on-demand limit set in Cursor.';
+    'Spend beyond your plan, capped by the on-demand limit set in Cursor (Grok Build).';
 
   /**
    * On-demand meter between Other Models and the windows. Shows the cap and the
@@ -210,7 +210,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
   /** Footer row: where the session token came from, decrypted or not, and its expiry. */
   function renderToken(t) {
     if (!t) return '';
-    const parts = [t.source === 'secret' ? 'Session token override' : 'Cursor local DB'];
+    const parts = [t.source === 'secret' ? 'Session token override' : 'Cursor (Grok Build) local DB'];
     if (t.sealed) parts.push('decrypted');
     const exp = fmtExpiresIn(t.expiresAt);
     if (exp) parts.push(`expires ${exp}`);
@@ -239,7 +239,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
         if (w.outdated) {
           return {
             text: 'outdated sample',
-            tip: 'Sampling paused while Cursor was closed or unfocused, so this covers more than the last hour.',
+            tip: 'Sampling paused while Cursor (Grok Build) was closed or unfocused, so this covers more than the last hour.',
           };
         }
         if (w.partial) {
@@ -627,7 +627,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       ? `<p class="subtitle history-note">Daily gain: <span class="window-stat window-stat-cm">Cursor Models</span> <span class="window-stat window-stat-om">Other Models</span></p>` +
         historySvg(days) +
         `<p class="subtitle history-note">Gaps: no previous day recorded in that cycle.</p>`
-      : `<p class="subtitle history-note">History fills in as days pass while Cursor is running.</p>`;
+      : `<p class="subtitle history-note">History fills in as days pass while Cursor (Grok Build) is running.</p>`;
     return (
       `<details class="history" id="history"${historyOpen ? ' open' : ''}>` +
       `<summary>History (last ${days.length} days)</summary>` +
@@ -664,13 +664,13 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       key: 'pollIntervalSeconds',
       label: 'Poll interval',
       kind: 'number',
-      desc: 'Idle poll while Cursor is focused, in seconds. 0 = adaptive (30s after AI activity, then 3 min). Other values wait at least 12 seconds. Maximum 2147483.',
+      desc: 'Idle poll while Cursor (Grok Build) is focused, in seconds. 0 = adaptive (30s after AI activity, then 3 min). Other values wait at least 12 seconds. Maximum 2147483.',
     },
     {
       key: 'refreshOnAiActivity',
       label: 'Refresh on AI activity',
       kind: 'bool',
-      desc: "Refresh when Cursor's local AI tracking DB updates.",
+      desc: "Refresh when Cursor (Grok Build)'s local AI tracking DB updates.",
     },
     {
       key: 'statusBarMode',
@@ -863,7 +863,7 @@ import { cycleProgressPct, projectCyclePct } from '../projection';
       '<hr class="divider" />' +
       '<div class="setting" role="group" aria-labelledby="session-token-label">' +
       '<span class="setting-label" id="session-token-label">Session token</span>' +
-      '<p class="subtitle" id="desc-token">Optional override in Secret Storage. Otherwise the token comes from Cursor\'s local DB.</p>' +
+      '<p class="subtitle" id="desc-token">Optional override in Secret Storage. Otherwise the token comes from Cursor (Grok Build)\'s local DB.</p>' +
       '<div class="actions">' +
       '<button type="button" id="btn-set-token" aria-describedby="desc-token">Set token</button>' +
       '<button type="button" id="btn-clear-token" aria-describedby="desc-token">Clear token</button>' +

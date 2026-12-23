@@ -23,7 +23,7 @@ export interface DiagnosticsInput {
  */
 export function buildDiagnostics(input: DiagnosticsInput): string {
   const lines: string[] = [
-    'Cursor Plan Usage diagnostics',
+    'Cursor Plan Usage (Grok Build) diagnostics',
     `generated: ${new Date(input.nowMs).toISOString()}`,
     `extension: ${input.extensionVersion}`,
     `vscode: ${input.vscodeVersion}`,

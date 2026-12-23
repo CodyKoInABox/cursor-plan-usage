@@ -65,7 +65,7 @@ export function statusBarModel(
       ].join('|'),
       text: `$(git-branch) CM +${thisBranch.autoPercentDelta}% · OM +${thisBranch.apiPercentDelta}%`,
       tooltip: tooltip([
-        `Cursor Plan Usage — ${snapshot.planName}`,
+        `Cursor Plan Usage (Grok Build) — ${snapshot.planName}`,
         `This branch${snapshot.git?.branch ? ` (${snapshot.git.branch})` : ''} since ${fmtSinceClock(thisBranch.since, nowMs)}`,
         `Cursor Models +${thisBranch.autoPercentDelta}%`,
         `Other Models +${thisBranch.apiPercentDelta}%`,
@@ -86,7 +86,7 @@ export function statusBarModel(
       ].join('|'),
       text: `$(git-commit) CM +${sinceCommit.autoPercentDelta}% · OM +${sinceCommit.apiPercentDelta}%`,
       tooltip: tooltip([
-        `Cursor Plan Usage — ${snapshot.planName}`,
+        `Cursor Plan Usage (Grok Build) — ${snapshot.planName}`,
         `Since last commit (since ${fmtSinceClock(sinceCommit.since, nowMs)})`,
         `Cursor Models +${sinceCommit.autoPercentDelta}%`,
         `Other Models +${sinceCommit.apiPercentDelta}%`,
@@ -107,7 +107,7 @@ export function statusBarModel(
       ].join('|'),
       text: `$(history) CM +${soFar.autoPercentDelta}% · OM +${soFar.apiPercentDelta}%`,
       tooltip: tooltip([
-        `Cursor Plan Usage — ${snapshot.planName}`,
+        `Cursor Plan Usage (Grok Build) — ${snapshot.planName}`,
         `Usage so far (since ${fmtSinceClock(soFar.since, nowMs)})`,
         `Cursor Models +${soFar.autoPercentDelta}%`,
         `Other Models +${soFar.apiPercentDelta}%`,
@@ -120,7 +120,7 @@ export function statusBarModel(
     key: ['absolute', snapshot.planName, cm, om, reset].join('|'),
     text: `$(dashboard) CM ${cm}% · OM ${om}%`,
     tooltip: tooltip([
-      `Cursor Plan Usage — ${snapshot.planName}`,
+      `Cursor Plan Usage (Grok Build) — ${snapshot.planName}`,
       `Cursor Models ${cm}%`,
       `Other Models ${om}%`,
     ]),

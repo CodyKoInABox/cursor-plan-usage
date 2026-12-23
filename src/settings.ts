@@ -329,7 +329,7 @@ export function settingOverrideMessage(inspected: {
     inspected.workspaceFolderValue !== undefined ||
     inspected.workspaceValue !== undefined
   ) {
-    return 'A workspace setting overrides this. Edit it in Cursor Settings.';
+    return 'A workspace setting overrides this. Edit it in Cursor (Grok Build) Settings.';
   }
   return undefined;
 }

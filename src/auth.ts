@@ -22,7 +22,7 @@ export const SESSION_TOKEN_SECRET_KEY = 'cursorPlanUsage.sessionToken';
 const SECRET_EXPIRED_MESSAGE =
   'The session token override has expired. Set a fresh JWT with “Plan Usage: Set Session Token”, or clear it to use Cursor’s local DB.';
 const DB_EXPIRED_MESSAGE =
-  'Cursor’s local session token has expired. Sign in to Cursor again so it refreshes the token.';
+  'Cursor’s local session token has expired. Sign in to Cursor (Grok Build) again so it refreshes the token.';
 
 /** In-memory only — never written to disk by this extension. */
 let cachedAuth: AuthCacheEntry | undefined;
@@ -233,7 +233,7 @@ export async function resolveAuth(
 
   throw new TokenError(
     'token-missing',
-    'No Cursor access token found. Sign in to Cursor, or run “Plan Usage: Set Session Token”.'
+    'No Cursor access token found. Sign in to Cursor (Grok Build), or run “Plan Usage: Set Session Token”.'
   );
 }
 

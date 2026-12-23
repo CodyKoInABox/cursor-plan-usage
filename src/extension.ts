@@ -150,7 +150,7 @@ export function activate(context: vscode.ExtensionContext): void {
     100
   );
   statusBar.command = 'cursorPlanUsage.focus';
-  statusBar.tooltip = 'Cursor Plan Usage';
+  statusBar.tooltip = 'Cursor Plan Usage (Grok Build)';
   statusBar.text = '$(pulse) Plan…';
   statusBar.show();
 
@@ -607,7 +607,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const value = await vscode.window.showInputBox({
         title: 'Plan Usage: Set Session Token',
         prompt:
-          'Paste WorkosCursorSessionToken or JWT. Stored in SecretStorage (not settings.json). Overrides the local Cursor DB token while set.',
+          'Paste WorkosCursorSessionToken or JWT. Stored in SecretStorage (not settings.json). Overrides the local Cursor (Grok Build) DB token while set.',
         password: true,
         ignoreFocusOut: true,
         placeHolder: 'user_…::eyJ… or eyJ…',
@@ -677,7 +677,7 @@ export function activate(context: vscode.ExtensionContext): void {
         return result;
       }
       void vscode.window.showInformationMessage(
-        'Plan Usage session token cleared. Falling back to Cursor local DB.'
+        'Plan Usage session token cleared. Falling back to Cursor (Grok Build) local DB.'
       );
       requestRefresh('config', { force: true, silent: false });
       return result;
