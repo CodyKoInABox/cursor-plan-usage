@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Docs
+
+- Note that Cursor is also called Grok Build in the README, website, and marketplace metadata. Extension id, command ids, settings keys, and local Cursor data paths are unchanged
+
 ## 1.0.0
 
 ### Changes

@@ -1,7 +1,7 @@
 {
   "name": "cursor-plan-usage",
-  "displayName": "Cursor Plan Usage",
-  "description": "Sidebar and status bar for Cursor plan usage: Cursor Models and Other Models, on-demand spend, and git-aware windows.",
+  "displayName": "Cursor Plan Usage (Grok Build)",
+  "description": "Sidebar and status bar for Cursor (Grok Build) plan usage: Cursor Models and Other Models, on-demand spend, and git-aware windows.",
   "version": "1.0.0",
   "publisher": "CodyKoInABox",
   "license": "GPL-3.0-only",
@@ -22,6 +22,8 @@
   ],
   "keywords": [
     "cursor",
+    "grok-build",
+    "grok",
     "usage",
     "plan",
     "billing",
@@ -117,19 +119,19 @@
       ]
     },
     "configuration": {
-      "title": "Cursor Plan Usage",
+      "title": "Cursor Plan Usage (Grok Build)",
       "properties": {
         "cursorPlanUsage.pollIntervalSeconds": {
           "type": "number",
           "default": 0,
           "minimum": 0,
           "maximum": 2147483,
-          "description": "Idle poll interval in seconds while Cursor is focused. 0 = adaptive (30s for 2 min after AI activity, then 3 min). Any other value overrides the idle interval, but waits at least 12 seconds (the minimum gap between usage requests). Maximum 2147483 (about 24.8 days). Polling pauses while unfocused; AI activity and focus still refresh."
+          "description": "Idle poll interval in seconds while Cursor (Grok Build) is focused. 0 = adaptive (30s for 2 min after AI activity, then 3 min). Any other value overrides the idle interval, but waits at least 12 seconds (the minimum gap between usage requests). Maximum 2147483 (about 24.8 days). Polling pauses while unfocused; AI activity and focus still refresh."
         },
         "cursorPlanUsage.refreshOnAiActivity": {
           "type": "boolean",
           "default": true,
-          "description": "Near-real-time refresh when Cursor's local AI tracking DB updates (Agent / AI edits)."
+          "description": "Near-real-time refresh when Cursor (Grok Build)'s local AI tracking DB updates (Agent / AI edits)."
         },
         "cursorPlanUsage.statusBarMode": {
           "type": "string",
@@ -177,14 +179,14 @@
         "cursorPlanUsage.debug": {
           "type": "boolean",
           "default": false,
-          "description": "Write refresh, API, and auth diagnostics to the Plan Usage output channel (View: Toggle Output, then select “Cursor Plan Usage”). Tokens and keys are never logged."
+          "description": "Write refresh, API, and auth diagnostics to the Plan Usage output channel (View: Toggle Output, then select “Cursor Plan Usage (Grok Build)”). Tokens and keys are never logged."
         },
         "cursorPlanUsage.apiBaseUrl": {
           "type": "string",
           "default": "https://api2.cursor.sh",
           "scope": "application",
           "restricted": true,
-          "description": "Cursor API base URL for dashboard RPC calls. Only the user value is read, and only https://api2.cursor.sh is accepted. A workspace cannot change where the session token is sent."
+          "description": "Cursor (Grok Build) API base URL for dashboard RPC calls. Only the user value is read, and only https://api2.cursor.sh is accepted. A workspace cannot change where the session token is sent."
         }
       }
     }
