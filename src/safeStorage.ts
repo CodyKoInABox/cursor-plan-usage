@@ -14,7 +14,7 @@ import { dirname, join } from 'path';
 export const SEALED_PREFIX = 'cursor-safe-storage:v1:';
 
 const APP_BOUND_MESSAGE =
-  'Cursor token uses app-bound encryption (v20), which this extension cannot decrypt. Re-sign into Cursor, or run Plan Usage: Set Session Token with a JWT.';
+  'Cursor token uses app-bound encryption (v20), which this extension cannot decrypt. Re-sign into Cursor (Grok Build), or run Plan Usage: Set Session Token with a JWT.';
 
 export class SafeStorageError extends Error {
   constructor(message: string) {

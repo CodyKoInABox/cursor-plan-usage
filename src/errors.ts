@@ -29,7 +29,7 @@ export interface ErrorInfo {
 }
 
 const RE_SIGN_IN =
-  'Sign in to Cursor again, or set a fresh JWT with “Plan Usage: Set Session Token”.';
+  'Sign in to Cursor (Grok Build) again, or set a fresh JWT with “Plan Usage: Set Session Token”.';
 
 /**
  * Map any failure to a panel state. Matches by error name so this module does
@@ -58,7 +58,7 @@ export function describeError(err: unknown): ErrorInfo {
           kind,
           title: 'No Cursor session found',
           message,
-          hint: 'Sign in to Cursor, or set a session token with “Plan Usage: Set Session Token”.',
+          hint: 'Sign in to Cursor (Grok Build), or set a session token with “Plan Usage: Set Session Token”.',
         };
       }
       return { kind, title: 'Could not read Cursor session', message, hint: RE_SIGN_IN };

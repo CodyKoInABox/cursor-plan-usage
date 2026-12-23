@@ -27,7 +27,7 @@ describe('describeError', () => {
   it('maps a 401 from the API to token-rejected, not a generic API error', () => {
     const info = describeError(apiError(401, 'Cursor API ... failed (401)'));
     expect(info.kind).toBe('token-rejected');
-    expect(info.hint).toMatch(/Sign in to Cursor again/);
+    expect(info.hint).toMatch(/Sign in to Cursor \(Grok Build\) again/);
   });
 
   it('keeps other API statuses as a generic API error', () => {
