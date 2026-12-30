@@ -213,6 +213,6 @@
     "node-sqlite3-wasm": "^0.8.60"
   },
   "overrides": {
-    "minimatch": "^11.0.4"
+    "minimatch": "^11.0.31"
   }
 }
